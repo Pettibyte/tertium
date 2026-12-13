@@ -150,7 +150,9 @@ The list shows loading, populated, empty, and retry states. Allow one list reque
 
 ### 4. Foreground return and view recreation
 
-**Code and dependencies.** Build on steps 1 and 2 in `host.tsx` and the bootstrap in `tertium-cli/src/generate.rs`. Split view detach from session close and WASM `free()`. Keep the session and renderer model alive outside the React view. Use initial `document.visibilityState` and deduplicated `visibilitychange` transitions. Keep lifecycle events internal for this checkpoint.
+**Code and dependencies.** Build on steps 1 and 2 in `host.tsx` and the bootstrap in `tertium-cli/src/generate.rs`. Split view detach from session close and WASM `free()`. Keep the session and renderer model alive outside the React view. Use initial `document.visibilityState` and deduplicated `visibilitychange` transitions. Keep lifecycle events internal for this first checkpoint.
+
+**Required follow-up before Milestone 3 closes:** Expose foreground and background transitions to app code. Test one callback per actual transition and two independent sessions. Test a refresh on return without a second `load`, a repeated submission, or loss of a live draft. Test view recreation separately from process restart. Do not depend on a final callback. See [proposal 4.5](M1-M5-improvements.md#45-application-lifecycle).
 
 Foreground return keeps the current page and draft. It does not rerun `load`, repeat an action, or cancel all pending requests. A recreated view attaches to the same page and renderer model. There is no separate draft store or focus restoration after remount.
 
@@ -370,7 +372,11 @@ Source guides: [HTTP server](user/http-server.md) and [Return JSON from a route]
 3. Test the developer guides from a fresh checkout or a generated app, as applicable. Update the draft commands and API examples to match the release. Publish the target and catalog support matrix, known limitations, and deployment instructions.
 4. Review the [v1 release criteria](Tertium-Design.md#release-acceptance-criteria) against evidence from every target. Keep test results with the tested revision and renderer versions.
 
-**Exit check:** Release only after every design criterion passes. A schema pass alone does not prove portability. An app-specific host patch does not count as a fix.
+### Release gate: 100,000 records
+
+Run the [100,000-record workload](M1-M5-improvements.md#51-release-performance-gate) on each release target with the release build. Include physical Android and iOS devices. Keep the full dataset in Rust and bound the renderer window. Test scrolling, sorting, filtering, editing, validation, and draft retention. Record load time, memory, frame times, interaction latency, and bridge traffic with the revision, device, and renderer versions. Compare results with approved budgets on reference devices. Investigate regressions before release. Earlier prototype results do not replace this check.
+
+**Exit check:** Release only after every design criterion and the performance gate pass. A schema pass alone does not prove portability. An app-specific host patch does not count as a fix.
 
 ## After v1
 
