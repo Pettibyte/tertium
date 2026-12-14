@@ -1,10 +1,6 @@
 //! Read app configuration and map paired source files to ordered URL patterns.
 
-use crate::{
-    controls::{self, ControlPackage, PackageInput},
-    schema::Schemas,
-    theme::Theme,
-};
+use crate::{controls::ControlPackage, schema::Schemas, theme::Theme};
 use heck::{ToSnakeCase, ToUpperCamelCase};
 use serde::Deserialize;
 use std::{
@@ -25,6 +21,8 @@ pub struct Project {
     pub targets: Vec<String>,
     /// Whether the app supplies a crate-root startup callback.
     pub startup: bool,
+    /// Whether the app exports lifecycle callbacks.
+    pub lifecycle: bool,
     /// Pages in match order, with literals before parameters at each segment.
     pub pages: Vec<Page>,
     /// Drawer entries in display order.
@@ -35,7 +33,7 @@ pub struct Project {
     pub ios_bundle_id: Option<String>,
     /// Public HTTPS origin, if configured.
     pub link_origin: Option<String>,
-    /// Local control packages in manifest order.
+    /// Explicit control packages in Rust export order.
     pub controls: Vec<ControlPackage>,
     /// Optional shell theme tokens.
     pub theme: Option<Theme>,
@@ -86,12 +84,12 @@ struct Manifest {
     #[serde(default)]
     startup: bool,
     #[serde(default)]
+    lifecycle: bool,
+    #[serde(default)]
     drawer: Vec<DrawerEntry>,
     android: Option<Android>,
     ios: Option<Ios>,
     links: Option<Links>,
-    #[serde(default)]
-    controls: Vec<PackageInput>,
     theme: Option<Theme>,
 }
 
@@ -121,8 +119,6 @@ pub fn discover(root: &Path) -> Result<Project, String> {
     let bytes = fs::read(&manifest_path).map_err(|e| at(&manifest_path, e))?;
     let manifest: Manifest = serde_json::from_slice(&bytes).map_err(|e| at(&manifest_path, e))?;
     validate_manifest(&manifest).map_err(|e| at(&manifest_path, e))?;
-    let (controls, schemas) =
-        controls::resolve(&root, manifest.controls).map_err(|e| at(&manifest_path, e))?;
 
     let app = root.join("app");
     if !fs::symlink_metadata(&app)
@@ -203,14 +199,15 @@ pub fn discover(root: &Path) -> Result<Project, String> {
         name: manifest.name,
         targets: manifest.targets,
         startup: manifest.startup,
+        lifecycle: manifest.lifecycle,
         pages,
         drawer: manifest.drawer,
         android_application_id: manifest.android.map(|item| item.application_id),
         ios_bundle_id: manifest.ios.map(|item| item.bundle_id),
         link_origin: manifest.links.map(|item| item.origin),
-        controls,
+        controls: Vec::new(),
         theme: manifest.theme,
-        schemas,
+        schemas: None,
     })
 }
 

@@ -1,7 +1,7 @@
-//! Read app control packages and publish the checked subset per renderer.
+//! Register explicit Rust catalog exports. Renderer code is never loaded here.
 
-use crate::{schema, screen::descriptor};
-use serde::{Deserialize, Serialize, de};
+use crate::{Project, schema, screen::descriptor};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -10,27 +10,29 @@ use std::{
     sync::OnceLock,
 };
 
-/// Local catalog and explicit implementation mappings for an app control package.
+/// Generated catalog and explicit implementation mappings for one Rust package.
 #[derive(Debug)]
 pub struct ControlPackage {
-    /// A2UI catalog ID, used by screens independently of the file location.
+    /// A2UI catalog ID, independent of the generated file location.
     pub catalog_id: String,
-    /// Absolute path to the local catalog file.
+    /// Absolute path to the generated wire catalog, without private descriptors.
     pub catalog_path: PathBuf,
     /// Registrations keyed by name within this catalog.
     pub components: BTreeMap<String, ControlComponent>,
 }
 
-/// One app component's target entry points and typed property descriptors.
+/// One component's renderer entries and private Rust type descriptors.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ControlComponent {
-    /// Absolute entry-point paths keyed by target.
-    #[serde(deserialize_with = "unique_map")]
+    /// Absolute entry-point paths keyed by target after registration.
     pub implementations: BTreeMap<String, PathBuf>,
-    /// Expected types of properties that can contain data bindings.
-    #[serde(default, deserialize_with = "unique_map")]
+    /// Target types for properties whose schemas only specify binding syntax.
+    #[serde(default)]
     pub bindings: BTreeMap<String, Value>,
+    /// Payload types keyed by the property that declares named actions.
+    #[serde(default)]
+    pub events: BTreeMap<String, Value>,
 }
 
 /// One renderer's verified component subset. Upstream registration can cover more controls.
@@ -48,6 +50,7 @@ pub struct RendererSupport {
 
 /// Return the checked support subset and verification status by target.
 pub fn renderer_support() -> &'static BTreeMap<String, RendererSupport> {
+    // The host support gate is independent of the imported schemas.
     static SUPPORT: OnceLock<BTreeMap<String, RendererSupport>> = OnceLock::new();
     SUPPORT.get_or_init(|| {
         serde_json::from_str(include_str!("../support/renderers.json"))
@@ -55,114 +58,149 @@ pub fn renderer_support() -> &'static BTreeMap<String, RendererSupport> {
     })
 }
 
+/// The registry indexes the wire schema and private package entries by the same ID.
+#[derive(Debug)]
+pub(super) struct Catalog {
+    pub schema: Value,
+    /// Index in `Project.controls`. Basic uses the host support table instead.
+    pub package: Option<usize>,
+}
+
+/// Start the registry with the pinned Basic catalog and no custom controls.
+pub(super) fn basic_registry() -> Result<BTreeMap<String, Catalog>, String> {
+    let basic = include_str!("../../../vendor/a2ui/catalogs/basic/v1/catalog.json");
+    let schema = serde_json::from_str(basic).map_err(|e| e.to_string())?;
+    Ok(BTreeMap::from([(
+        schema::BASIC_URI.into(),
+        Catalog {
+            schema,
+            package: None,
+        },
+    )]))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct PackageInput {
-    catalog: PathBuf,
-    #[serde(deserialize_with = "unique_map")]
+struct Export {
+    root: PathBuf,
+    catalog: Value,
     components: BTreeMap<String, ControlComponent>,
 }
 
-pub(super) fn resolve(
-    root: &Path,
-    inputs: Vec<PackageInput>,
-) -> Result<(Vec<ControlPackage>, Option<schema::Schemas>), String> {
+/// Replace the project's imports with the complete list from the trusted Rust helper.
+/// Call after discovery and before checking screens or generating renderer registries.
+pub fn register_catalogs(project: &mut Project, packages: &[Value]) -> Result<(), String> {
     let mut controls = Vec::new();
-    let mut catalogs = BTreeMap::new();
-    for mut input in inputs {
-        let catalog_path = local_file(root, &input.catalog)?;
-        let (catalog_id, catalog) = schema::read_catalog(&catalog_path)?;
-        if schema::is_builtin(&catalog_id) || catalogs.contains_key(&catalog_id) {
+    let mut catalogs = basic_registry()?;
+    for (index, package) in packages.iter().enumerate() {
+        let Export {
+            root,
+            catalog,
+            mut components,
+        } = serde_json::from_value(package.clone())
+            .map_err(|e| format!("control package {index}: {e}"))?;
+        if !root.is_absolute() || !root.is_dir() {
             return Err(format!(
-                "{}: duplicate catalog registration {catalog_id:?}",
-                catalog_path.display()
+                "control package {index}: expected an absolute package directory, got {}",
+                root.display()
             ));
         }
-        for (name, component) in &mut input.components {
-            if catalog["components"].get(name).is_none() {
-                return Err(format!(
-                    "unknown registration {name:?} in catalog {catalog_id:?}"
-                ));
-            }
-            for (target, path) in &mut component.implementations {
-                if !renderer_support().contains_key(target) {
-                    return Err(format!("component {name:?}: unknown target {target:?}"));
-                }
-                *path = local_file(root, path)
-                    .map_err(|error| format!("component {name:?}, target {target}: {error}"))?;
-            }
-            for (prop, expected) in &component.bindings {
-                if prop.is_empty()
-                    || prop.starts_with('@')
-                    || matches!(prop.as_str(), "id" | "component" | "action")
-                {
-                    return Err(format!(
-                        "component {name:?}: invalid binding property {prop:?}"
-                    ));
-                }
-                descriptor(expected)
-                    .map_err(|error| format!("component {name:?}, binding {prop:?}: {error}"))?;
-            }
+        let (id, catalog) =
+            schema::validate_catalog(catalog).map_err(|e| format!("{}: {e}", root.display()))?;
+        if catalogs.contains_key(&id) {
+            return Err(format!("duplicate catalog registration {id:?}"));
         }
-        catalogs.insert(catalog_id.clone(), catalog);
+        for (name, component) in &mut components {
+            if catalog["components"].get(name).is_none() {
+                return Err(format!("unknown registration {name:?} in catalog {id:?}"));
+            }
+            resolve_component(&root, component)
+                .map_err(|e| format!("catalog {id:?}, component {name:?}: {e}"))?;
+        }
+        catalogs.insert(
+            id.clone(),
+            Catalog {
+                schema: catalog,
+                package: Some(index),
+            },
+        );
         controls.push(ControlPackage {
-            catalog_id,
-            catalog_path,
-            components: input.components,
+            catalog_id: id,
+            catalog_path: project
+                .root
+                .join(".tertium/catalogs")
+                .join(index.to_string())
+                .join("catalog.json"),
+            components,
         });
     }
-    let schemas = if catalogs.is_empty() {
+    // Compile all references before publishing anything. Rebase only the validator copy.
+    let schemas = if controls.is_empty() {
         None
     } else {
         Some(schema::Schemas::build(catalogs)?)
     };
-    Ok((controls, schemas))
+    for (control, package) in controls.iter().zip(packages) {
+        write_catalog(&project.root, &control.catalog_path, &package["catalog"])?;
+    }
+    project.controls = controls;
+    project.schemas = schemas;
+    Ok(())
 }
 
-fn local_file(root: &Path, relative: &Path) -> Result<PathBuf, String> {
-    if !relative.is_relative() {
-        return Err(format!(
-            "{}: expected a project-relative path",
-            relative.display()
-        ));
+fn resolve_component(root: &Path, component: &mut ControlComponent) -> Result<(), String> {
+    // A trusted workspace package can share renderer sources with sibling crates.
+    for (target, path) in &mut component.implementations {
+        if !renderer_support().contains_key(target) {
+            return Err(format!("unknown target {target:?}"));
+        }
+        if path.is_absolute() {
+            return Err(format!("target {target}: expected a package-relative path"));
+        }
+        let source = root.join(&*path);
+        if !source.is_file() {
+            return Err(format!(
+                "target {target}: missing renderer file {}",
+                source.display()
+            ));
+        }
+        *path = fs::canonicalize(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     }
-    let path = root.join(relative);
-    let resolved = fs::canonicalize(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if !resolved.starts_with(root) || !resolved.is_file() {
-        return Err(format!(
-            "{}: expected a file inside the project",
-            path.display()
-        ));
+    for (property, ty) in component.bindings.iter().chain(&component.events) {
+        if component.events.contains_key(property) && component.bindings.contains_key(property) {
+            return Err(format!(
+                "property {property:?}: ambiguous binding and event descriptors"
+            ));
+        }
+        if property.is_empty()
+            || property.starts_with('@')
+            || matches!(property.as_str(), "component" | "id")
+        {
+            return Err(format!("invalid descriptor property {property:?}"));
+        }
+        descriptor(ty).map_err(|e| format!("property {property:?}: {e}"))?;
     }
-    Ok(resolved)
+    Ok(())
 }
 
-// A map key is a registration, not a last-wins setting.
-fn unique_map<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>
-where
-    D: de::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    struct Unique<T>(std::marker::PhantomData<T>);
-    impl<'de, T: Deserialize<'de>> de::Visitor<'de> for Unique<T> {
-        type Value = BTreeMap<String, T>;
-
-        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            formatter.write_str("an object with unique keys")
+fn write_catalog(root: &Path, path: &Path, catalog: &Value) -> Result<(), String> {
+    // Do not follow an app-provided symlink when writing a generated artifact.
+    let mut dir = root.to_owned();
+    for part in path.parent().unwrap().strip_prefix(root).unwrap() {
+        dir.push(part);
+        if dir.is_symlink() {
+            return Err(format!(
+                "{}: unexpected catalog directory symlink",
+                dir.display()
+            ));
         }
-
-        fn visit_map<A: de::MapAccess<'de>>(self, mut entries: A) -> Result<Self::Value, A::Error> {
-            let mut values = BTreeMap::new();
-            while let Some((key, value)) = entries.next_entry::<String, T>()? {
-                if values.contains_key(&key) {
-                    return Err(de::Error::custom(format!(
-                        "duplicate registration key {key:?}"
-                    )));
-                }
-                values.insert(key, value);
-            }
-            Ok(values)
+        if !dir.exists() {
+            fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
     }
-    deserializer.deserialize_map(Unique(std::marker::PhantomData))
+    if path.is_symlink() {
+        return Err(format!("{}: unexpected catalog symlink", path.display()));
+    }
+    let bytes = serde_json::to_vec_pretty(catalog).map_err(|e| e.to_string())?;
+    fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }

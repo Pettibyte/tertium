@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { z } from 'zod';
 
 /** Keep the child mounted and move focus out before hiding it. */
-export const visibility = createComponentImplementation({
+export default createComponentImplementation({
   name: 'VisibilityContainer',
   schema: z.object({ visible: dynamicBoolean(), child: componentId() }),
 }, ({ props, buildChild }) => {

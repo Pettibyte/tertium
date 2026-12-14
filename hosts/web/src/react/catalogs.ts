@@ -2,10 +2,7 @@
 import type { ReactCatalogComponent } from '@a2ui/react';
 import { Catalog } from '@a2ui/web_core';
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
-import definition from '../../../../catalogs/tertium/v1/catalog.json';
-import { dataGrid } from './data-grid.tsx';
-import { performancePlot } from './performance-plot.tsx';
-import { visibility } from './visibility.tsx';
+
 
 /** Create one runtime catalog from a checked name-to-module mapping. */
 export function registerCatalog(id: string, entries: readonly (readonly [string, ReactCatalogComponent])[]) {
@@ -18,9 +15,7 @@ export function registerCatalog(id: string, entries: readonly (readonly [string,
 }
 
 /** The upstream Basic Catalog remains unchanged. */
-export const builtInCatalogs = [basicCatalog, registerCatalog(definition.catalogId, [
-  ['VisibilityContainer', visibility], ['DataGrid', dataGrid], ['PerformancePlot', performancePlot],
-])];
+export const builtInCatalogs = [basicCatalog];
 
 /** Require each checked support entry to be present without exposing upstream extras. */
 export function checkCatalogSupport(

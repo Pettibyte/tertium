@@ -563,6 +563,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
+name = "rating-controls"
+version = "0.1.0"
+dependencies = [
+ "tertium",
+ "tertium-controls",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -794,10 +802,29 @@ version = "0.1.0"
 dependencies = [
  "heck",
  "jsonschema",
+ "rating-controls",
  "serde",
  "serde_json",
  "tempfile",
+ "tertium-controls",
  "url",
+]
+
+[[package]]
+name = "tertium-control-macros"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "tertium-controls"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tertium",
+ "tertium-control-macros",
 ]
 
 [[package]]
@@ -827,22 +854,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "tertium-validation-form"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tertium-ios-bridge",
- "tertium-session",
- "tertium-web-bridge",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "tertium-web-bridge"
 version = "0.1.0"
 dependencies = [
- "serde_json",
  "tertium-session",
  "wasm-bindgen",
 ]

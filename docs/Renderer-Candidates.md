@@ -20,6 +20,32 @@ The Maven artifact version names the library release, not the wire protocol. Thi
 
 Keep Compose as the Android release path under the current design. Do not downgrade the shared form or substitute an app-specific screen.
 
+### Alpha03 source review
+
+The published source jars for `a2ui-model`, `a2ui-engine`, the four Compose artifacts, and
+`material3-a2ui` are available in `/workspaces/a2ui-1.0.0-alpha03/`. That checkout is separate from
+this repository. `upstream/` contains the original archives, `src/` contains their extracted Kotlin
+sources, and `source-lock.json` records each source URL and SHA-256 hash. The jars retain Apache
+2.0 licenses. This is a source snapshot, not a patched implementation or a fork.
+
+The deeper review confirms that alpha03 already supplies Compose components, data bindings, text
+input, action dispatch, data-model updates, and accessibility metadata. A compatibility branch
+can reuse that machinery. The version gate and representation differences are real, but they do
+not establish the size of a rendering upgrade by themselves.
+
+The exact remaining gaps depend on the compatibility path. In particular:
+
+- The Basic Catalog contract names v0.9 URLs and documents v1.0 support as planned.
+- The dynamic evaluator recognizes `path` and `call`, not `@path` or `@call`.
+- Creation uses a separate message model without inline components or an initial data model.
+- Accessibility consumption covers labels and descriptions, not the new live-region attributes.
+- The engine action interceptor can replace or consume a parsed action. It does not intercept raw
+  JSON or receive the clicked row's data path.
+
+The [alpha03 audit](Android-Alpha03-Audit.md) reproduces the parser rejection with all seven shared
+screens on the JVM. It also traces a row-action scope gap and identifies work by sample. Android
+rendering and TalkBack remain untested.
+
 ### Flutter on Android: evaluation plan
 
 The [A2UI SDK list](https://a2ui.org/concepts/sdks/#renderer-sdk) lists Flutter support for wire version `1.0`. Start with [`a2ui_flutter` 0.6.0](https://pub.dev/packages/a2ui_flutter/versions/0.6.0) and [`a2ui_core` 0.10.0](https://pub.dev/packages/a2ui_core/versions/0.10.0). Pin a compatible Flutter SDK separately from the A2UI schema commit. These are candidates, not tested Tertium dependencies.

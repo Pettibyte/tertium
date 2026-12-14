@@ -1,5 +1,5 @@
 import init, {open_web_app_session} from './pkg/app.js';
-import {APP_SESSION_VERSION, mountApp} from './src/react/host.tsx';
+import {mountApp} from './src/react/host.tsx';
 import {builtInCatalogs, checkCatalogSupport, registerCatalog} from './src/react/catalogs.ts';
 import './theme.css';
 {% for package in packages %}{% for component in package.components %}
@@ -17,5 +17,5 @@ const screens = preview.screens;
 const screens = undefined;
 {% endif %}
 await init();
-const close = mountApp(document.querySelector('#app'), open_web_app_session(APP_SESSION_VERSION), screens, {{ namespace }}, {drawer: {{ drawer }}}, {catalogs, theme: {{ theme }}});
+const close = mountApp(document.querySelector('#app'), open_web_app_session, screens, {{ namespace }}, {drawer: {{ drawer }}}, {catalogs, theme: {{ theme }}});
 window.addEventListener('pagehide', (event) => { if (!event.persisted) close(); });

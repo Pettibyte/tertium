@@ -1,74 +1,160 @@
 //! Page-scoped updates and typed calls to host capabilities.
 
-use crate::{Route, Updates, Value};
+use crate::{
+    Route,
+    state::{AppState, PageState},
+};
 use serde::{Serialize, de::DeserializeOwned};
-use std::{fmt, marker::PhantomData};
+use std::{
+    cell::RefCell,
+    fmt,
+    rc::{Rc, Weak},
+};
 use tertium_session::{HostValue, NavigationMode, PageContext, RequestKind};
 
 pub use tertium_session::RequestError;
 
-/// An owned handle to the current page instance. This does not hold model data.
-pub struct ActionContext<Model> {
+/// Scoped app access and host services before the first page mounts.
+pub struct StartupContext<A = ()> {
     page: PageContext,
-    model: PhantomData<fn() -> Model>,
+    app: Weak<RefCell<A>>,
 }
 
-impl<Model> Clone for ActionContext<Model> {
-    fn clone(&self) -> Self {
-        Self::__from_page(self.page.clone())
-    }
-}
-
-impl<Model> ActionContext<Model> {
+impl<A> StartupContext<A> {
+    /// Bind generated startup code to a session scope.
     #[doc(hidden)]
-    pub fn __from_page(page: PageContext) -> Self {
+    pub fn __from_page(page: PageContext, app: &AppState<A>) -> Self {
         Self {
             page,
-            model: PhantomData,
+            app: Rc::downgrade(&app.0),
         }
     }
 
-    /// Copy a committed value at a JSON Pointer. This does not read host drafts.
-    pub fn read(&self, path: &str) -> Option<Value> {
-        self.page.read(path)
+    /// Read app state synchronously. Nested state access or a stale read panics.
+    pub fn app<R>(&self, f: impl FnOnce(&A) -> R) -> R {
+        assert!(self.page.is_active(), "inactive Tertium context");
+        // Even reads take the exclusive guard to reject nested context access.
+        let app = self.app.upgrade().expect("app dropped while active");
+        f(&app.borrow_mut())
     }
 
-    /// Replace one value at a JSON Pointer in the current page model.
-    pub fn patch(&self, path: impl Into<String>, value: Value) {
-        self.update(vec![(path.into(), value)]);
+    /// Edit app state unless the session has invalidated this context.
+    pub fn app_mut(&self, f: impl FnOnce(&mut A)) {
+        if self.page.is_active() {
+            let app = self.app.upgrade().expect("app dropped while active");
+            f(&mut app.borrow_mut());
+        }
     }
 
-    /// Publish an ordered batch of updates for this page instance.
-    pub fn update(&self, updates: Updates) {
-        self.page.update(updates);
-    }
-
-    /// Request a destination in a new history entry.
-    pub fn navigate(&self, destination: impl Into<Route>) {
-        self.page.navigate(destination.into(), NavigationMode::Push);
-    }
-
-    /// Request a destination in the current history entry.
-    pub fn replace(&self, destination: impl Into<Route>) {
-        self.page
-            .navigate(destination.into(), NavigationMode::Replace);
-    }
-
-    /// From the sign-in page, retry the pending destination or use the fallback.
-    pub fn resume_after_sign_in(&self, fallback: impl Into<Route>) {
-        self.page.resume_after_sign_in(fallback.into());
-    }
-
-    /// Get the host capabilities for this page.
+    /// Get the host capabilities available during startup.
     pub fn system(&self) -> System {
         System {
             page: self.page.clone(),
         }
     }
+}
+
+/// A page-scoped handle. State borrows cannot nest or cross an await.
+/// After cancellation, writes do nothing and reads panic.
+pub struct ActionContext<M, A = (), L = ()> {
+    pub(crate) scope: StartupContext<A>,
+    pub(crate) state: Weak<RefCell<PageState<M, L>>>,
+}
+
+impl<M, A, L> Clone for ActionContext<M, A, L> {
+    fn clone(&self) -> Self {
+        // A retained handle must not keep state alive after cancellation.
+        Self {
+            scope: StartupContext {
+                page: self.scope.page.clone(),
+                app: self.scope.app.clone(),
+            },
+            state: self.state.clone(),
+        }
+    }
+}
+
+impl<M, A, L> ActionContext<M, A, L> {
+    fn with_state<R>(&self, f: impl FnOnce(&mut PageState<M, L>) -> R) -> R {
+        // Use the same borrow guard across all three state domains.
+        self.scope.app(|_| {
+            let state = self.state.upgrade().expect("page dropped while active");
+            f(&mut state.borrow_mut())
+        })
+    }
+
+    /// Read the current model, including earlier edits in this turn, not host drafts.
+    pub fn read<R>(&self, f: impl FnOnce(&M) -> R) -> R {
+        self.with_state(|state| f(&state.model))
+    }
+
+    /// Edit visible fields. Only the first edit in a turn clones the model.
+    pub fn update(&self, f: impl FnOnce(&mut M))
+    where
+        M: Clone,
+    {
+        if self.scope.page.is_active() {
+            self.with_state(|state| {
+                state.before.get_or_insert_with(|| state.model.clone());
+                f(&mut state.model);
+            });
+        }
+    }
+
+    /// Read private state for this page instance.
+    pub fn local<R>(&self, f: impl FnOnce(&L) -> R) -> R {
+        self.with_state(|state| f(&state.local))
+    }
+
+    /// Edit private page state without producing a renderer update.
+    pub fn local_mut(&self, f: impl FnOnce(&mut L)) {
+        if self.scope.page.is_active() {
+            self.with_state(|state| f(&mut state.local));
+        }
+    }
+
+    /// Read state shared across routes in this session.
+    pub fn app<R>(&self, f: impl FnOnce(&A) -> R) -> R {
+        self.scope.app(f)
+    }
+
+    /// Edit state shared across routes in this session.
+    pub fn app_mut(&self, f: impl FnOnce(&mut A)) {
+        self.scope.app_mut(f);
+    }
+
+    /// Set the content language for the host without a model field.
+    pub fn set_language_tag(&self, tag: impl Into<String>) {
+        self.scope.page.set_language_tag(tag.into());
+    }
+
+    /// Request a destination in a new history entry.
+    pub fn navigate(&self, destination: impl Into<Route>) {
+        self.scope
+            .page
+            .navigate(destination.into(), NavigationMode::Push);
+    }
+
+    /// Request a destination in the current history entry.
+    pub fn replace(&self, destination: impl Into<Route>) {
+        self.scope
+            .page
+            .navigate(destination.into(), NavigationMode::Replace);
+    }
+
+    /// From the sign-in page, retry the pending destination or use the fallback.
+    pub fn resume_after_sign_in(&self, fallback: impl Into<Route>) {
+        self.scope.page.resume_after_sign_in(fallback.into());
+    }
+
+    /// Get the host capabilities for this page.
+    pub fn system(&self) -> System {
+        self.scope.system()
+    }
 
     /// Wait for a host delay response. A closed page cannot apply later updates.
     pub async fn delay(&self, ms: u32) -> Result<(), RequestError> {
-        match self.page.request(RequestKind::Delay { ms }).await? {
+        match self.scope.page.request(RequestKind::Delay { ms }).await? {
             HostValue::Unit => Ok(()),
             _ => Err(RequestError::Unavailable),
         }
@@ -131,12 +217,6 @@ impl std::error::Error for StorageError {
 }
 
 impl Storage {
-    /// Build the storage capability for a generated startup adapter.
-    #[doc(hidden)]
-    pub fn __from_page(page: PageContext) -> Self {
-        Self { page }
-    }
-
     /// Read a typed value. An absent key returns `Ok(None)`.
     pub async fn get<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, StorageError> {
         let key = storage_key(key)?;

@@ -32,22 +32,13 @@
         }
       },
       "required": ["component", "data", "actions"]
-    },
-    "PerformancePlot": {
-      "type": "object",
-      "properties": {
-        "component": { "const": "PerformancePlot" },
-        "points": { "$ref": "common_types.json#/$defs/DataBinding" }
-      },
-      "required": ["component", "points"]
     }
   },
   "$defs": {
     "anyComponent": {
       "oneOf": [
         { "$ref": "#/components/VisibilityContainer" },
-        { "$ref": "#/components/DataGrid" },
-        { "$ref": "#/components/PerformancePlot" }
+        { "$ref": "#/components/DataGrid" }
       ]
     },
     "anyFunction": { "not": {} }

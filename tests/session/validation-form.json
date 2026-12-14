@@ -1,0 +1,36 @@
+[
+  {
+    "event": {"kind":"startup","path":"/","foreground":true},
+    "batch": {
+      "sessionId":7,"sequence":1,
+      "history":{"mode":"replace","path":"/"},
+      "mount":{"state":"page","pageInstanceId":1,"pattern":"/","surfaceId":"validation_form"},
+      "messages":[{"version":"1.0","updateDataModel":{"surfaceId":"validation_form","path":"/","value":{"reference":"","status":""}}}],
+      "requests":[]
+    }
+  },
+  {
+    "event":{"kind":"attached","pageInstanceId":1},
+    "batch":{"sessionId":7,"sequence":2,"messages":[],"requests":[]}
+  },
+  {
+    "event":{"kind":"attached","pageInstanceId":1},
+    "batch":{"sessionId":7,"sequence":3,"messages":[],"requests":[]}
+  },
+  {
+    "event":{"kind":"action","pageInstanceId":1,"surfaceId":"validation_form","sourceComponentId":"reference","name":"check_reference","context":{"reference":"AB"}},
+    "rejected":true
+  },
+  {
+    "event":{"kind":"action","pageInstanceId":1,"surfaceId":"validation_form","sourceComponentId":"submit","name":"check_reference","context":{"reference":"AB"}},
+    "batch":{"sessionId":7,"sequence":4,"messages":[{"version":"1.0","updateDataModel":{"surfaceId":"validation_form","path":"/status","value":"Enter at least three characters."}}],"requests":[]}
+  },
+  {
+    "event":{"kind":"action","pageInstanceId":1,"surfaceId":"validation_form","sourceComponentId":"submit","name":"check_reference","context":{"reference":"ABC"}},
+    "batch":{"sessionId":7,"sequence":5,"messages":[{"version":"1.0","updateDataModel":{"surfaceId":"validation_form","path":"/status","value":"Code accepted."}}],"requests":[]}
+  },
+  {
+    "event":{"kind":"result","sessionId":7,"pageInstanceId":1,"requestId":4,"requestKind":"storageGet","outcome":{"kind":"missing"}},
+    "batch":{"sessionId":7,"sequence":6,"messages":[],"requests":[]}
+  }
+]

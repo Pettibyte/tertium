@@ -3,7 +3,7 @@
 use serde_json::json;
 use std::{fs, path::Path};
 use tempfile::{TempDir, tempdir};
-use tertium_compiler::{ThemeDensity, ThemeMode, discover, renderer_support};
+use tertium_compiler::{ThemeDensity, ThemeMode, discover, register_catalogs, renderer_support};
 
 fn app(manifest: &str) -> TempDir {
     let dir = tempdir().unwrap();
@@ -27,28 +27,32 @@ const WEB: &str = r#"{"name":"Test","targets":["web"]}"#;
 
 const LOCAL: &str = "https://app.test/catalog.json";
 
-fn control_app(controls: &str) -> TempDir {
-    let dir = app(&format!(
-        r#"{{"name":"Test","targets":["web"],"controls":{controls}}}"#
-    ));
+fn control_app() -> (TempDir, serde_json::Value) {
+    let dir = app(WEB);
     pair(dir.path(), "index");
     let catalog = json!({"$id":LOCAL,"catalogId":LOCAL,"protocolVersion":"1.0", "components":{
         "Badge":{"type":"object", "properties":{"component":{"const":"Badge"}}}
     }});
-    fs::write(dir.path().join("catalog.json"), catalog.to_string()).unwrap();
+    fs::create_dir(dir.path().join("package")).unwrap();
     fs::write(dir.path().join("badge.tsx"), "").unwrap();
-    dir
+    let package = json!({"root":dir.path().join("package"),"catalog":catalog,"components":{"Badge":{"implementations":{"web":"../badge.tsx"},"bindings":{"color":"string"}}}});
+    (dir, package)
 }
 
 #[test]
 fn resolves_explicit_local_packages_and_publishes_renderer_status() {
-    let dir = control_app(
-        r#"[{"catalog":"catalog.json","components":{"Badge":{"implementations":{"web":"badge.tsx"},"bindings":{"color":"string"}}}}]"#,
-    );
-    let project = discover(dir.path()).unwrap();
+    let (dir, input) = control_app();
+    let mut project = discover(dir.path()).unwrap();
+    register_catalogs(&mut project, std::slice::from_ref(&input)).unwrap();
     let package = &project.controls[0];
     assert_eq!(package.catalog_id, LOCAL);
-    assert_eq!(package.catalog_path, project.root.join("catalog.json"));
+    assert_eq!(
+        package.catalog_path,
+        project.root.join(".tertium/catalogs/0/catalog.json")
+    );
+    let wire: serde_json::Value =
+        serde_json::from_slice(&fs::read(&package.catalog_path).unwrap()).unwrap();
+    assert_eq!(wire, input["catalog"]);
     assert_eq!(
         package.components["Badge"].implementations["web"],
         project.root.join("badge.tsx")
@@ -69,34 +73,35 @@ fn resolves_explicit_local_packages_and_publishes_renderer_status() {
 
 #[test]
 fn rejects_duplicate_unknown_and_invalid_control_mappings() {
-    for (controls, expected) in [
+    let (dir, input) = control_app();
+    let mut project = discover(dir.path()).unwrap();
+    let error = register_catalogs(&mut project, &[input.clone(), input.clone()]).unwrap_err();
+    assert!(error.contains("duplicate catalog"), "{error}");
+    for (components, expected) in [
         (
-            r#"[{"catalog":"catalog.json","components":{}},{"catalog":"catalog.json","components":{}}]"#,
-            "duplicate catalog",
-        ),
-        (
-            r#"[{"catalog":"catalog.json","components":{"Badge":{"implementations":{}},"Badge":{"implementations":{}}}}]"#,
-            "duplicate registration key",
-        ),
-        (
-            r#"[{"catalog":"catalog.json","components":{"Other":{"implementations":{}}}}]"#,
+            json!({"Other":{"implementations":{}}}),
             "unknown registration",
         ),
         (
-            r#"[{"catalog":"catalog.json","components":{"Badge":{"implementations":{"flutter":"badge.tsx"}}}}]"#,
+            json!({"Badge":{"implementations":{"flutter":"badge.tsx"}}}),
             "unknown target",
         ),
         (
-            r#"[{"catalog":"catalog.json","components":{"Badge":{"implementations":{"web":"/badge.tsx"}}}}]"#,
-            "project-relative",
+            json!({"Badge":{"implementations":{"web":"/badge.tsx"}}}),
+            "package-relative",
         ),
         (
-            r#"[{"catalog":"catalog.json","components":{"Badge":{"implementations":{},"bindings":{"color":"css"}}}}]"#,
+            json!({"Badge":{"implementations":{"web":"absent.tsx"}}}),
+            "missing renderer file",
+        ),
+        (
+            json!({"Badge":{"implementations":{},"bindings":{"color":"css"}}}),
             "invalid type descriptor",
         ),
     ] {
-        let dir = control_app(controls);
-        let error = discover(dir.path()).unwrap_err();
+        let mut malformed = input.clone();
+        malformed["components"] = components;
+        let error = register_catalogs(&mut project, &[malformed]).unwrap_err();
         assert!(error.contains(expected), "{error}");
     }
 }
@@ -104,14 +109,26 @@ fn rejects_duplicate_unknown_and_invalid_control_mappings() {
 #[cfg(unix)]
 #[test]
 fn rejects_catalog_path_through_a_symlink_outside_project() {
-    let dir = control_app(r#"[{"catalog":"outside.json","components":{}}]"#);
-    let outside = tempfile::NamedTempFile::new().unwrap();
-    std::os::unix::fs::symlink(outside.path(), dir.path().join("outside.json")).unwrap();
-    let error = discover(dir.path()).unwrap_err();
+    let (dir, input) = control_app();
+    let mut project = discover(dir.path()).unwrap();
+    let outside = tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join(".tertium")).unwrap();
+    let error = register_catalogs(&mut project, &[input]).unwrap_err();
+    assert!(error.contains("symlink"), "{error}");
+    assert!(!outside.path().join("catalogs").exists());
+}
+
+#[test]
+fn rejects_handwritten_controls_and_discovers_lifecycle() {
+    let old = app(r#"{"name":"Test","targets":["web"],"controls":[]}"#);
     assert!(
-        error.contains("expected a file inside the project"),
-        "{error}"
+        discover(old.path())
+            .unwrap_err()
+            .contains("unknown field `controls`")
     );
+    let dir = app(r#"{"name":"Test","targets":["web"],"lifecycle":true}"#);
+    pair(dir.path(), "index");
+    assert!(discover(dir.path()).unwrap().lifecycle);
 }
 
 #[test]

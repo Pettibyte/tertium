@@ -16,7 +16,7 @@ struct ValidationFormTests {
 
     @Test func exactFixturesDecode() throws {
         // Decode the repository bytes with the candidate's public wire parser.
-        let form = try MessageParser().decode(jsonData: fixture("app/index.t.json"))
+        let form = try MessageParser().decode(jsonData: fixture("fixtures/surface.json"))
         let update = try MessageParser().decode(jsonData: fixture("fixtures/validation-update.json"))
         guard case .createSurface(let startup) = form, case .updateDataModel(let patch) = update else {
             Issue.record("Expected a startup surface followed by a model update")
@@ -40,7 +40,7 @@ struct ValidationFormTests {
             return
         }
 
-        try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: fixture("app/index.t.json")))
+        try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: fixture("fixtures/surface.json")))
         let surface = try #require(processor.surfaceGroupModel[expected.surfaceID])
         let root = try #require(surface.nodeResolver.resolveTree())
         let children = root.children(for: "children")
@@ -77,6 +77,62 @@ struct ValidationFormTests {
             return
         }
         #expect(surface.dataModel.get("/status") == update.value)
+    }
+
+    @Test func sharedSessionKeepsTheSameFieldAndDraft() throws {
+        // The shared fixture omits the checked document. Insert it only at the first mount.
+        struct Step: Decodable { let batch: SessionBatch?; let rejected: Bool? }
+        let steps = try JSONDecoder().decode([Step].self, from: fixture("../../tests/session/validation-form.json"))
+        let processor = MessageProcessor(catalogs: BasicCatalog.allCatalogs, validationConfig: .strict)
+        var order = SessionOrder(id: 7)
+        var mounts = 0
+        var identity: ObjectIdentifier?
+        var statuses: [String] = []
+        for step in steps {
+            guard let batch = step.batch else { #expect(step.rejected == true); continue }
+            try order.accept(batch, back: false)
+            if batch.mount != nil {
+                mounts += 1
+                try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: fixture("app/index.t.json")))
+            }
+            let surface = try #require(processor.surfaceGroupModel["validation_form"])
+            for message in batch.messages {
+                if batch.mount == nil {
+                    let draft: JSONValue = statuses.isEmpty ? .string("AB") : .string("ABC")
+                    try surface.dataModel.setThrowing("/reference", value: draft)
+                    #expect(message.dictionaryValue?["updateDataModel"]?.dictionaryValue?["path"]?.stringValue == "/status")
+                    try processor.processMessages(message)
+                    #expect(surface.dataModel.get("/reference") == draft)
+                    statuses.append(try #require(surface.dataModel.get("/status")?.stringValue))
+                } else {
+                    try processor.processMessages(message)
+                    identity = ObjectIdentifier(surface)
+                }
+            }
+            #expect(identity == ObjectIdentifier(surface))
+        }
+        #expect(mounts == 1)
+        #expect(order.sequence == 6)
+        #expect(statuses == ["Enter at least three characters.", "Code accepted."])
+    }
+
+    @Test func sharedFaultsStopBeforeEffects() throws {
+        // Simulate failed history with a Back operation on an empty native stack.
+        struct Fault: Decodable { let name: String; let batches: [SessionBatch]; let expectedWrites: Int }
+        let faults = try JSONDecoder().decode([Fault].self, from: fixture("../../tests/session/faults.json"))
+        for fault in faults {
+            var order = SessionOrder(id: 7)
+            var writes = 0
+            for batch in fault.batches {
+                do { try order.accept(batch, back: fault.name == "historyFailure") }
+                catch { break }
+                writes += batch.requests.filter { $0.kind == .storageSet }.count
+            }
+            #expect(order.stopped)
+            #expect(writes == fault.expectedWrites)
+            let next = try #require(fault.batches.first)
+            #expect(throws: SessionOrder.Failure.self) { try order.accept(next, back: false) }
+        }
     }
 
     private func fixture(_ path: String) throws -> Data {

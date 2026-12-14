@@ -109,7 +109,11 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
     // Rust has resolved this path. Only this step changes browser history.
     commitHistory(path: string, mode: HistoryMode) {
       if (!path.startsWith('/')) throw new Error('Invalid Tertium route path');
-      if (mode === 'traverse') return;
+      // A redirect during Back or Forward replaces the current entry, never pushes.
+      if (mode === 'traverse') {
+        if (location.pathname === path) return;
+        mode = 'replace';
+      }
       if (mode !== 'push' && mode !== 'replace') throw new Error('Invalid Tertium history mode');
       // Concatenate the origin so a path starting with two slashes stays on this origin.
       const url = location.origin + path;

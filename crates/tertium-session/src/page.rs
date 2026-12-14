@@ -1,34 +1,35 @@
-//! Page instances, host requests, and ordered batches within one app session.
-//! Each dispatched event lets the runtime poll its pending Rust futures once.
-//! If a future requests host work, the runtime returns the request in a batch.
-//! The host starts the work and dispatches its result as another event. The
-//! runtime does not call the host or schedule its own polls between events.
+//! Run a single local turn. Generated closures own the typed model. Only the
+//! initial document, changed fields and action payloads cross the JSON boundary.
 
 use crate::{
-    Action, ModelPatch, NavigationMode, Route, RoutePage, RouteRequest, RouteState, SessionError,
-    TertiumAppSession, routing::Intent,
+    History, Mount, NavigationMode, Outcome, PageContext, Request, RequestTag, SessionError,
+    TertiumAppSession, routing::Entry,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    cell::{Cell, RefCell},
     collections::BTreeMap,
-    future::{Future, poll_fn},
+    future::Future,
     pin::Pin,
-    rc::Rc,
-    sync::atomic::{AtomicU32, Ordering},
-    task::{Context, Poll, Waker},
+    task::{Context, Waker},
 };
 
-const LIMIT: usize = 64;
-static NEXT_SESSION: AtomicU32 = AtomicU32::new(1);
+pub(super) const LIMIT: usize = 64;
 type Task = Pin<Box<dyn Future<Output = ()>>>;
-type Load = Box<dyn Fn(PageContext) -> Task>;
+type Hook = Box<dyn Fn(PageContext) -> Task>;
 type Start = Box<dyn Fn(PageContext, Value) -> Result<Task, SessionError>>;
-type Patches = Vec<(String, Value)>;
-type Completion = Rc<Cell<Option<Result<HostValue, RequestError>>>>;
+type Changes = Vec<(String, Value)>;
 
-/// Versioned session inputs. The renderer supplies resolved action context.
+/// A change from the startup baseline, not a view attachment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lifecycle {
+    /// The application became active.
+    Foregrounded,
+    /// The application became inactive.
+    Backgrounded,
+}
+
+/// The complete set of owner-thread inputs. Unknown fields are rejected.
 #[derive(Deserialize)]
 #[serde(
     tag = "kind",
@@ -37,9 +38,16 @@ type Completion = Rc<Cell<Option<Result<HostValue, RequestError>>>>;
     deny_unknown_fields
 )]
 pub enum Event {
-    Attached {
-        page_instance_id: u32,
+    /// Start once, optionally resolving a saved route.
+    Startup {
+        path: Option<String>,
+        foreground: bool,
     },
+    /// Dispatch a link or history traversal.
+    Navigate { path: String, mode: NavigationMode },
+    /// Start load once the host has applied the initial model.
+    Attached { page_instance_id: u32 },
+    /// Invoke a checked component action.
     Action {
         page_instance_id: u32,
         name: String,
@@ -47,9 +55,9 @@ pub enum Event {
         source_component_id: String,
         context: Value,
     },
-    Lifecycle {
-        foreground: bool,
-    },
+    /// Report a platform lifecycle signal.
+    Lifecycle { foreground: bool },
+    /// Complete a typed platform operation.
     Result {
         session_id: u32,
         page_instance_id: u32,
@@ -57,449 +65,188 @@ pub enum Event {
         request_kind: RequestTag,
         outcome: Outcome,
     },
-    /// Start a routed session. A missing path lets the app read a saved route.
-    Startup {
-        path: Option<String>,
-    },
-    /// Request a local path from a link, drawer, or history traversal.
-    Navigate {
-        path: String,
-        mode: NavigationMode,
-    },
-    /// Confirm that the host applied the resolved history change.
-    RouteCommit {
-        request_id: u32,
-    },
-    Tick,
+    /// Deliver a deferred owner-thread notification.
+    #[serde(deserialize_with = "empty_payload")]
+    Wake,
 }
 
-/// Supported host calls. The delay is a timer, not a network capability.
+/// Serde ignores extra fields for internally tagged unit variants by default.
+pub(super) fn empty_payload<'de, D: serde::Deserializer<'de>>(input: D) -> Result<(), D::Error> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Empty {}
+    Empty::deserialize(input).map(|_| ())
+}
+
+/// One ordered host transaction, including turns with no effects.
 #[derive(Debug, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum RequestKind {
-    StorageGet {
-        key: String,
-    },
-    StorageSet {
-        key: String,
-        value: String,
-    },
-    StorageRemove {
-        key: String,
-    },
-    /// Ask the host to wait `ms` milliseconds before sending a result.
-    /// The host can time out the request. Rust does not sleep on the UI thread.
-    Delay {
-        ms: u32,
-    },
-}
-
-/// The expected result family for a request.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum RequestTag {
-    StorageGet,
-    StorageSet,
-    StorageRemove,
-    Delay,
-}
-
-impl RequestKind {
-    fn tag(&self) -> RequestTag {
-        match self {
-            Self::StorageGet { .. } => RequestTag::StorageGet,
-            Self::StorageSet { .. } => RequestTag::StorageSet,
-            Self::StorageRemove { .. } => RequestTag::StorageRemove,
-            Self::Delay { .. } => RequestTag::Delay,
-        }
-    }
-}
-
-/// Result envelope from the host. Missing is distinct from success with a value.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-pub enum Outcome {
-    Ok {
-        #[serde(default, deserialize_with = "present_string")]
-        value: Option<String>,
-    },
-    Missing,
-    Error {
-        code: RequestError,
-    },
-}
-
-fn present_string<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
-    // Unit success omits the field. A stored JSON null arrives as the string "null".
-    String::deserialize(input).map(Some)
-}
-
-/// Successful values after the runtime checks the expected result family.
-#[derive(Debug, PartialEq, Eq)]
-pub enum HostValue {
-    Unit,
-    Value(String),
-    Missing,
-}
-
-/// Terminal request errors. A failed or interrupted request is not replayed.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum RequestError {
-    Quota,
-    Unavailable,
-    Interrupted,
-    Timeout,
-    Capacity,
-    Cancelled,
-}
-
-impl std::fmt::Display for RequestError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Quota => "Host storage quota exceeded",
-            Self::Unavailable => "Host request unavailable",
-            Self::Interrupted => "Host request skipped during recovery",
-            Self::Timeout => "Host request timed out",
-            Self::Capacity => "Too many pending host requests",
-            Self::Cancelled => "Host request cancelled",
-        })
-    }
-}
-
-impl std::error::Error for RequestError {}
-
-/// A snapshot contains state only, never runnable host requests.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Snapshot {
-    pub session_id: u32,
-    pub sequence: u32,
-    pub page_instance_id: u32,
-    pub surface_json: &'static str,
-    pub rust_seeded: bool,
-    pub model: Value,
-}
-
-/// One ordered transaction. Hosts apply updates before handing off requests.
-#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Batch {
+    /// Session that produced this response.
     pub session_id: u32,
+    /// Consecutive positive number, never a replay cursor.
     pub sequence: u32,
-    pub updates: Vec<PagePatch>,
+    /// Apply history before mounting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<History>,
+    /// Replace the current surface when present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mount: Option<Mount>,
+    /// Explicit language change. Absence preserves the previous language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language_tag: Option<String>,
+    /// Structured A2UI messages in renderer order.
+    pub messages: Vec<Value>,
+    /// Host work to start after rendering.
     pub requests: Vec<Request>,
-    /// A resolved history change to report back exactly once.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub route_request: Option<RouteRequest>,
-    /// A committed page or shell state to display.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub route_page: Option<RoutePage>,
 }
 
-/// A patch belongs to a page instance, not just a reusable surface ID.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PagePatch {
-    pub page_instance_id: u32,
-    #[serde(flatten)]
-    pub patch: ModelPatch,
-}
-
-/// Request data the host needs to start work and correlate its response.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Request {
-    pub page_instance_id: u32,
-    pub request_id: u32,
-    #[serde(flatten)]
-    pub kind: RequestKind,
-}
-
-/// A handle to the page's mailbox, not a borrow of the model.
-#[derive(Clone)]
-pub struct PageContext(Rc<RefCell<Mailbox>>);
-
-impl PageContext {
-    /// Copy a committed app value without borrowing the model across an await.
-    pub fn read(&self, path: &str) -> Option<Value> {
-        self.0.borrow().model.pointer(path).cloned()
-    }
-
-    /// Queue explicit model paths. An invalidated page cannot publish updates.
-    pub fn update(&self, updates: Patches) {
-        let mut mailbox = self.0.borrow_mut();
-        if mailbox.live {
-            mailbox.updates.extend(updates);
-        }
-    }
-
-    /// Request typed navigation from this page instance.
-    pub fn navigate(&self, route: Route, mode: NavigationMode) {
-        self.queue_intent(Intent::Navigate(route, mode));
-    }
-
-    /// Request the pending route, or the fallback when no route is pending.
-    pub fn resume_after_sign_in(&self, fallback: Route) {
-        self.queue_intent(Intent::Resume(fallback));
-    }
-
-    fn queue_intent(&self, intent: Intent) {
-        let mut mailbox = self.0.borrow_mut();
-        if mailbox.live && mailbox.id != 0 {
-            mailbox.intent = Some(intent);
-        }
-    }
-
-    /// Queue typed host work on first poll and wait for its correlated result.
-    pub async fn request(&self, kind: RequestKind) -> Result<HostValue, RequestError> {
-        let completion = Rc::new(Cell::new(None));
-        let id = {
-            let mut mailbox = self.0.borrow_mut();
-            if !mailbox.live {
-                return Err(RequestError::Cancelled);
-            }
-            if mailbox.pending.len() >= LIMIT {
-                return Err(RequestError::Capacity);
-            }
-            let id = mailbox
-                .next_request
-                .checked_add(1)
-                .ok_or(RequestError::Capacity)?;
-            mailbox.next_request = id;
-            let tag = kind.tag();
-            let page_instance_id = mailbox.id;
-            mailbox.requests.push(Request {
-                page_instance_id,
-                request_id: id,
-                kind,
-            });
-            mailbox.pending.insert(
-                id,
-                Pending {
-                    tag,
-                    sequence: 0,
-                    completion: completion.clone(),
-                },
-            );
-            id
-        };
-        let _wait = Wait {
-            mailbox: &self.0,
-            id,
-        };
-        poll_fn(|_| completion.take().map_or(Poll::Pending, Poll::Ready)).await
-    }
-}
-
-// A dropped wait cannot leak a request slot or start work not yet handed off.
-struct Wait<'a> {
-    mailbox: &'a RefCell<Mailbox>,
-    id: u32,
-}
-impl Drop for Wait<'_> {
-    fn drop(&mut self) {
-        let mut mailbox = self.mailbox.borrow_mut();
-        mailbox.pending.remove(&self.id);
-        mailbox
-            .requests
-            .retain(|request| request.request_id != self.id);
-    }
-}
-
-#[derive(Default)]
-struct Mailbox {
-    id: u32,
-    live: bool,
-    next_request: u32,
-    model: Value,
-    updates: Patches,
-    intent: Option<Intent>,
-    requests: Vec<Request>,
-    pending: BTreeMap<u32, Pending>,
-}
-
-struct Pending {
-    tag: RequestTag,
-    sequence: u32,
-    completion: Completion,
+struct Model {
+    initial: Box<dyn Fn() -> Result<Value, SessionError>>,
+    changes: Box<dyn Fn() -> Result<Changes, SessionError>>,
 }
 
 pub(super) struct Page {
-    session: u32,
-    sequence: u32,
-    recovered_through: u32,
+    pub(super) context: PageContext,
+    pub(super) tasks: Vec<Task>,
+    surface: Option<&'static str>,
     attached: bool,
-    foreground: bool,
-    seed: Option<Value>,
-    context: PageContext,
-    tasks: Vec<Task>,
-    pub(super) load: Option<Load>,
-    pub(super) actions: BTreeMap<&'static str, (&'static str, Start)>,
+    model: Option<Model>,
+    load: Option<Hook>,
+    foreground: Option<Hook>,
+    actions: BTreeMap<&'static str, (&'static str, Start)>,
 }
 
 impl Page {
-    pub(super) fn new() -> Result<Self, SessionError> {
-        // Keep compatibility with Rust toolchains that predate the try_update name.
-        #[allow(deprecated)]
-        let session = NEXT_SESSION
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-            .map_err(|_| SessionError::Capacity)?;
-        Ok(Self {
-            session,
-            sequence: 0,
-            recovered_through: 0,
-            attached: false,
-            foreground: false,
-            seed: None,
-            context: Self::context(1, 0),
+    /// A fresh mailbox prevents old contexts from affecting the next page.
+    pub(super) fn new(id: u32, last_request: u32) -> Self {
+        Self {
+            context: PageContext::new(id, last_request),
             tasks: Vec::new(),
+            surface: None,
+            attached: false,
+            model: None,
             load: None,
+            foreground: None,
             actions: BTreeMap::new(),
-        })
+        }
     }
 
-    fn context(id: u32, next_request: u32) -> PageContext {
-        PageContext(Rc::new(RefCell::new(Mailbox {
-            id,
-            live: true,
-            next_request,
-            model: json!({}),
-            ..Mailbox::default()
-        })))
+    /// Invalidate before dropping tasks. Their destructors may still own contexts.
+    pub(super) fn invalidate(&mut self) -> u32 {
+        let last_request = self.context.invalidate();
+        self.tasks.clear();
+        self.actions.clear();
+        self.load = None;
+        self.foreground = None;
+        self.model = None;
+        last_request
     }
 
-    pub(super) fn bootstrap(&mut self) {
-        // ID zero belongs to startup requests, never a page the host can attach.
-        self.context = Self::context(0, 0);
-    }
-
-    pub(super) fn start_bootstrap<F: Future<Output = ()> + 'static>(
+    /// Check all routing information before decoding the action or calling app code.
+    fn action(
         &mut self,
-        start: impl FnOnce(PageContext) -> F,
-    ) {
-        self.tasks.push(Box::pin(start(self.context.clone())));
-    }
-
-    pub(super) fn replace(&mut self) -> Result<(), SessionError> {
-        let id = self.id().checked_add(1).ok_or(SessionError::Capacity)?;
-        let next_request = self.context.0.borrow().next_request;
-        self.invalidate();
-        self.context = Self::context(id, next_request);
-        self.seed = None;
-        self.attached = false;
+        id: u32,
+        surface: &str,
+        source: &str,
+        name: &str,
+        context: Value,
+    ) -> Result<(), SessionError> {
+        if self.context.id() != id || !self.attached {
+            return Err(SessionError::WrongPage);
+        }
+        if self.surface != Some(surface) {
+            return Err(SessionError::WrongSurface);
+        }
+        let (expected, start) = self.actions.get(name).ok_or(SessionError::UnknownAction)?;
+        if source != *expected {
+            return Err(SessionError::WrongSource);
+        }
+        if self.tasks.len() >= LIMIT {
+            return Err(SessionError::Busy);
+        }
+        if !context.is_object() {
+            return Err(SessionError::InvalidContext);
+        }
+        self.tasks.push(start(self.context.clone(), context)?);
         Ok(())
     }
 
-    fn id(&self) -> u32 {
-        self.context.0.borrow().id
-    }
-
-    pub(super) fn invalidate(&mut self) {
-        // Release the borrow before dropping tasks: their futures can own waits.
-        {
-            let mut mailbox = self.context.0.borrow_mut();
-            mailbox.live = false;
-            mailbox.requests.clear();
-            mailbox.updates.clear();
-            mailbox.intent = None;
-            for (_, request) in std::mem::take(&mut mailbox.pending) {
-                request.completion.set(Some(Err(RequestError::Cancelled)));
+    /// Only generated top-level changes can follow the initial root update.
+    fn publish(&self, batch: &mut Batch) -> Result<(), SessionError> {
+        if let (Some(surface), Some(model)) = (self.surface, &self.model) {
+            for (path, value) in (model.changes)().map_err(|_| SessionError::InvalidPatch)? {
+                if !path.starts_with('/') || path.len() == 1 || path[1..].contains('/') {
+                    return Err(SessionError::InvalidPatch);
+                }
+                batch.messages.push(update(surface, &path, value));
             }
         }
-        self.tasks.clear();
-    }
-
-    fn result(
-        &self,
-        request_id: u32,
-        kind: RequestTag,
-        outcome: Outcome,
-    ) -> Result<(), SessionError> {
-        let mut mailbox = self.context.0.borrow_mut();
-        let pending = mailbox
-            .pending
-            .get(&request_id)
-            .ok_or(SessionError::WrongRequest)?;
-        if pending.tag != kind {
-            return Err(SessionError::WrongRequest);
-        }
-        let value = match (kind, outcome) {
-            (RequestTag::StorageGet, Outcome::Ok { value: Some(value) }) => {
-                Ok(HostValue::Value(value))
-            }
-            (RequestTag::StorageGet, Outcome::Missing) => Ok(HostValue::Missing),
-            (kind, Outcome::Ok { value: None }) if kind != RequestTag::StorageGet => {
-                Ok(HostValue::Unit)
-            }
-            (
-                _,
-                Outcome::Error {
-                    code: code @ (RequestError::Unavailable | RequestError::Timeout),
-                },
-            ) => Err(code),
-            (
-                RequestTag::StorageSet,
-                Outcome::Error {
-                    code: RequestError::Quota,
-                },
-            ) => Err(RequestError::Quota),
-            _ => return Err(SessionError::WrongRequest),
-        };
-        mailbox
-            .pending
-            .remove(&request_id)
-            .unwrap()
-            .completion
-            .set(Some(value));
+        batch.requests = self.context.requests();
         Ok(())
     }
 }
 
-impl TertiumAppSession {
-    /// Name the session from the host before accepting events, including across document loads.
-    pub fn set_session_id(&mut self, id: u32) -> Result<(), SessionError> {
-        self.surface_json()?;
-        if self.page.sequence != 0 {
-            return Err(SessionError::InvalidSequence);
-        }
-        self.page.session = id;
-        Ok(())
-    }
+fn update(surface: &str, path: &str, value: Value) -> Value {
+    // Move the value into the envelope rather than cloning large visible fields.
+    let mut message = json!({"version":"1.0","updateDataModel":{"surfaceId":surface,"path":path}});
+    message["updateDataModel"]["value"] = value;
+    message
+}
 
-    /// Configure the Rust seed before the initial view attaches.
-    pub fn set_seed(&mut self, seed: Value) -> Result<(), SessionError> {
-        self.surface_json()?;
-        if self.page.attached || !seed.is_object() {
+impl TertiumAppSession {
+    /// Bind a typed model to one initial serialization and a per-turn change drain.
+    pub fn set_model(
+        &mut self,
+        initial: impl Fn() -> Result<Value, SessionError> + 'static,
+        changes: impl Fn() -> Result<Changes, SessionError> + 'static,
+    ) -> Result<(), SessionError> {
+        self.check_registration()?;
+        if self.page.model.is_some() {
             return Err(SessionError::InvalidSeed);
         }
-        self.page.context.0.borrow_mut().model = seed.clone();
-        self.page.seed = Some(seed);
+        self.page.model = Some(Model {
+            initial: Box::new(initial),
+            changes: Box::new(changes),
+        });
         Ok(())
     }
 
-    /// Register the startup hook for each instance of this page.
+    /// Install the one-time attachment hook.
     pub fn register_load(
         &mut self,
         load: impl Fn(PageContext) -> Task + 'static,
     ) -> Result<(), SessionError> {
-        self.surface_json()?;
-        if self.page.attached || self.page.load.is_some() {
+        self.check_registration()?;
+        if self.page.load.is_some() {
             return Err(SessionError::DuplicateAction);
         }
         self.page.load = Some(Box::new(load));
         Ok(())
     }
 
-    /// Register an async action with a typed decoder and checked component source.
+    /// Install an optional hook for returns to an attached page.
+    pub fn register_foreground(
+        &mut self,
+        hook: impl Fn(PageContext) -> Task + 'static,
+    ) -> Result<(), SessionError> {
+        self.check_registration()?;
+        if self.page.foreground.is_some() {
+            return Err(SessionError::DuplicateAction);
+        }
+        self.page.foreground = Some(Box::new(hook));
+        Ok(())
+    }
+
+    /// Register a typed payload decoder and its only permitted source.
     pub fn register_async<T: DeserializeOwned>(
         &mut self,
         name: &'static str,
         source: &'static str,
         start: impl Fn(PageContext, T) -> Task + 'static,
     ) -> Result<(), SessionError> {
-        let handlers = self.handlers.as_ref().ok_or(SessionError::Closed)?;
-        if handlers.contains_key(name) || self.page.actions.contains_key(name) {
+        self.check_registration()?;
+        if self.page.actions.contains_key(name) {
             return Err(SessionError::DuplicateAction);
         }
         self.page.actions.insert(
@@ -507,126 +254,173 @@ impl TertiumAppSession {
             (
                 source,
                 Box::new(move |ctx, value| {
-                    let data =
+                    let payload =
                         serde_json::from_value(value).map_err(|_| SessionError::InvalidContext)?;
-                    Ok(start(ctx, data))
+                    Ok(start(ctx, payload))
                 }),
             ),
         );
         Ok(())
     }
 
-    /// Read the latest page state without dispatching or advancing a sequence.
-    pub fn snapshot(&self) -> Result<Snapshot, SessionError> {
-        if self
-            .routing
-            .as_ref()
-            .is_some_and(|routing| !routing.has_page())
-        {
+    /// Only a page factory may install state and handlers.
+    fn check_registration(&self) -> Result<(), SessionError> {
+        if self.closed {
+            return Err(SessionError::Closed);
+        }
+        if !self.configuring {
             return Err(SessionError::WrongPage);
         }
-        Ok(Snapshot {
-            surface_json: self.surface_json()?,
-            session_id: self.page.session,
-            page_instance_id: self.page.id(),
-            sequence: self.page.sequence,
-            rust_seeded: self.page.seed.is_some(),
-            model: self.page.context.0.borrow().model.clone(),
-        })
+        Ok(())
     }
 
-    /// Skip undelivered batches and interrupt their pending requests. Poll on the next event.
-    pub fn recover(&mut self, watermark: u32) -> Result<Snapshot, SessionError> {
-        if watermark > self.page.sequence || watermark < self.page.recovered_through {
-            return Err(SessionError::InvalidSequence);
-        }
-        // Recovery only replays state. It cannot apply or undo a history change.
-        if self
-            .routing
-            .as_ref()
-            .is_some_and(|routing| routing.last_transition > watermark)
-        {
-            self.close();
-            return Err(SessionError::InvalidSequence);
-        }
-        let snapshot = self.snapshot()?;
-        self.page.recovered_through = snapshot.sequence;
-        self.page
-            .context
-            .0
-            .borrow_mut()
-            .pending
-            .retain(|_, request| {
-                if request.sequence > watermark {
-                    request.completion.set(Some(Err(RequestError::Interrupted)));
-                    false
-                } else {
-                    true
-                }
-            });
-        Ok(snapshot)
-    }
-
-    /// Replace the current page without ending its session. This is not navigation.
-    pub fn reopen(&mut self) -> Result<Snapshot, SessionError> {
-        self.snapshot()?;
+    /// Commit before returning. The old page contributes neither updates nor requests.
+    fn mount(&mut self, entry: Entry, batch: &mut Batch) -> Result<(), SessionError> {
         let id = self
             .page
+            .context
             .id()
             .checked_add(1)
             .ok_or(SessionError::Capacity)?;
-        let next_request = self.page.context.0.borrow().next_request;
-        self.page.invalidate();
-        self.page.context = Page::context(id, next_request);
-        if let Some(seed) = &self.page.seed {
-            self.page.context.0.borrow_mut().model = seed.clone();
+        let last = self.page.invalidate();
+        self.page = Page::new(id, last);
+        self.routing.commit(&entry);
+        batch.history = Some(entry.history);
+        let mut mount = Mount {
+            state: entry.state,
+            page_instance_id: None,
+            pattern: None,
+            surface_id: None,
+        };
+        if let Some((spec, route)) = entry.page {
+            let document: Value =
+                serde_json::from_str(spec.surface_json).map_err(|_| SessionError::Configuration)?;
+            let create = &document["createSurface"];
+            if document["version"] != "1.0"
+                || create["surfaceId"] != spec.surface_id
+                || create.get("dataModel").is_some()
+            {
+                return Err(SessionError::Configuration);
+            }
+            self.page.surface = Some(spec.surface_id);
+            // The factory borrows the session for registration, never for nested events.
+            self.configuring = true;
+            let configured = (spec.configure)(self, &route);
+            self.configuring = false;
+            configured.map_err(|error| {
+                if error.is_fatal() {
+                    error
+                } else {
+                    SessionError::Configuration
+                }
+            })?;
+            let model = self.page.model.as_ref().ok_or(SessionError::InvalidSeed)?;
+            let seed = (model.initial)().map_err(|_| SessionError::InvalidSeed)?;
+            if !seed.is_object() {
+                return Err(SessionError::InvalidSeed);
+            }
+            mount.page_instance_id = Some(id);
+            mount.pattern = Some(spec.pattern);
+            mount.surface_id = Some(spec.surface_id);
+            batch.messages.push(document);
+            batch.messages.push(update(spec.surface_id, "/", seed));
         }
-        self.page.attached = false;
-        self.snapshot()
+        batch.mount = Some(mount);
+        Ok(())
     }
 
-    /// Process one event and publish the updates ready now. Pending work does not block dispatch.
-    pub fn dispatch_event(&mut self, event: Event) -> Result<Batch, SessionError> {
-        self.surface_json()?;
-        let sequence = self
+    /// Notify the app first. An unattached page consults app state at load instead.
+    fn transition(&mut self, foreground: bool) -> Result<(), SessionError> {
+        if self.foreground == Some(foreground) {
+            return Ok(());
+        }
+        let hook = self
             .page
-            .sequence
-            .checked_add(1)
-            .ok_or(SessionError::Capacity)?;
-        let page_id = self.page.id();
-        let mut route_request = None;
-        let mut route_page = None;
+            .foreground
+            .as_ref()
+            .filter(|_| foreground && self.page.attached);
+        if hook.is_some() && self.page.tasks.len() >= LIMIT {
+            return Err(SessionError::Busy);
+        }
+        self.foreground = Some(foreground);
+        if let Some(app) = &self.lifecycle {
+            app(if foreground {
+                Lifecycle::Foregrounded
+            } else {
+                Lifecycle::Backgrounded
+            });
+        }
+        if let Some(start) = hook {
+            self.page.tasks.push(start(self.page.context.clone()));
+        }
+        Ok(())
+    }
+
+    /// Reject invalid input without consuming a sequence. A fatal error closes the session.
+    pub fn dispatch_event(&mut self, event: Event) -> Result<Batch, SessionError> {
+        if self.closed {
+            return Err(SessionError::Closed);
+        }
+        if self.configuring {
+            return Err(SessionError::InvalidEvent);
+        }
+        let result = self.turn(event);
+        match &result {
+            Ok(batch) => self.sequence = batch.sequence,
+            Err(error) if error.is_fatal() => self.close(),
+            Err(_) => {}
+        }
+        result
+    }
+
+    /// Validate first, then poll each active task at most once, including new tasks.
+    fn turn(&mut self, event: Event) -> Result<Batch, SessionError> {
+        let sequence = self.sequence.checked_add(1).ok_or(SessionError::Capacity)?;
+        let mut batch = Batch {
+            session_id: self.id,
+            sequence,
+            history: None,
+            mount: None,
+            language_tag: None,
+            messages: Vec::new(),
+            requests: Vec::new(),
+        };
+        if self.foreground.is_none() != matches!(event, Event::Startup { .. }) {
+            return Err(SessionError::InvalidEvent);
+        }
+        let mut entry = None;
         match event {
-            Event::Startup { path } => route_request = self.startup(path)?,
-            Event::Navigate { path, mode } => {
-                let (request, cancel_saved) = self
-                    .routing
-                    .as_mut()
-                    .ok_or(SessionError::InvalidRoute)?
-                    .navigate(&path, mode)?;
-                route_request = request;
-                if cancel_saved {
-                    self.page.invalidate();
-                }
+            Event::Startup { path, foreground } => {
+                entry = self.startup(path)?;
+                self.foreground = Some(foreground);
             }
-            Event::RouteCommit { request_id } => route_page = Some(self.commit(request_id)?),
+            Event::Navigate { path, mode } => entry = self.routing.url(path, mode)?,
             Event::Attached { page_instance_id } => {
-                if page_instance_id != page_id
-                    || self
-                        .routing
-                        .as_ref()
-                        .is_some_and(|routing| !routing.has_page())
-                {
+                if self.page.surface.is_none() || page_instance_id != self.page.context.id() {
                     return Err(SessionError::WrongPage);
                 }
-                if !self.page.attached {
-                    self.page.attached = true;
-                    if let Some(load) = &self.page.load {
-                        self.page.tasks.push(load(self.page.context.clone()));
-                    }
+                if self.page.attached {
+                    return Ok(batch);
+                }
+                self.page.attached = true;
+                if let Some(load) = self.page.load.take() {
+                    self.page.tasks.push(load(self.page.context.clone()));
                 }
             }
-            Event::Lifecycle { foreground } => self.page.foreground = foreground,
+            Event::Lifecycle { foreground } => self.transition(foreground)?,
+            Event::Action {
+                page_instance_id,
+                surface_id,
+                source_component_id,
+                name,
+                context,
+            } => self.page.action(
+                page_instance_id,
+                &surface_id,
+                &source_component_id,
+                &name,
+                context,
+            )?,
             Event::Result {
                 session_id,
                 page_instance_id,
@@ -634,148 +428,36 @@ impl TertiumAppSession {
                 request_kind,
                 outcome,
             } => {
-                if session_id != self.page.session || page_instance_id != page_id {
-                    return Err(SessionError::WrongPage);
+                if session_id == 0 || request_id == 0 {
+                    return Err(SessionError::InvalidEvent);
                 }
-                self.page.result(request_id, request_kind, outcome)?;
-            }
-            Event::Action {
-                page_instance_id,
-                name,
-                surface_id,
-                source_component_id,
-                context,
-            } => {
-                if page_instance_id != page_id || !self.page.attached {
-                    return Err(SessionError::WrongPage);
-                }
-                if surface_id != self.surface_id {
-                    return Err(SessionError::WrongSurface);
-                }
-                if let Some((source, start)) = self.page.actions.get(name.as_str()) {
-                    if &source_component_id != source {
-                        return Err(SessionError::WrongSource);
-                    }
-                    if self.page.tasks.len() >= LIMIT {
-                        return Err(SessionError::Capacity);
-                    }
-                    self.page
-                        .tasks
-                        .push(start(self.page.context.clone(), context)?);
-                } else {
-                    let updates = self.dispatch(Action {
-                        name,
-                        surface_id,
-                        source_component_id,
-                        context,
-                    })?;
-                    self.page.context.update(
-                        updates
-                            .into_iter()
-                            .map(|patch| (patch.path, patch.value))
-                            .collect(),
-                    );
+                // Never let a stale result drive unrelated tasks on a replacement page.
+                if session_id != self.id
+                    || page_instance_id != self.page.context.id()
+                    || !self
+                        .page
+                        .context
+                        .result(request_id, request_kind, outcome)?
+                {
+                    return Ok(batch);
                 }
             }
-            Event::Tick => {}
+            Event::Wake => self.scheduler.delivered(),
         }
-
-        // A result event records the outcome before this pass, so the waiting
-        // future can read it now. The no-op waker does not schedule another pass.
-        let mut cx = Context::from_waker(Waker::noop());
-        self.page
-            .tasks
-            .retain_mut(|future| future.as_mut().poll(&mut cx).is_pending());
-        let intent = self.page.context.0.borrow_mut().intent.take();
-        if let Some(routing) = &mut self.routing {
-            if route_request.is_none() && route_page.is_none() {
-                route_request = match intent {
-                    Some(intent) => routing.intent(intent)?,
-                    None => routing.finish_saved()?,
-                };
-            }
-            if route_request.is_some() || route_page.is_some() {
-                routing.last_transition = sequence;
-            }
+        if entry.is_none() {
+            let waker = Waker::from(self.scheduler.clone());
+            let mut cx = Context::from_waker(&waker);
+            self.page
+                .tasks
+                .retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
+            entry = self.routing.finish(self.page.context.intent())?;
         }
-        let mut mailbox = self.page.context.0.borrow_mut();
-        let updates = std::mem::take(&mut mailbox.updates);
-        if !updates.is_empty() {
-            let mut model = mailbox.model.clone();
-            for (path, value) in &updates {
-                if let Err(error) = patch(&mut model, path, value.clone()) {
-                    // An invalid app patch cannot produce a partially visible transaction.
-                    drop(mailbox);
-                    self.close();
-                    return Err(error);
-                }
-            }
-            mailbox.model = model;
+        batch.language_tag = self.page.context.language();
+        if let Some(entry) = entry {
+            self.mount(entry, &mut batch)?;
+        } else {
+            self.page.publish(&mut batch)?;
         }
-        let requests = std::mem::take(&mut mailbox.requests);
-        for request in &requests {
-            mailbox
-                .pending
-                .get_mut(&request.request_id)
-                .unwrap()
-                .sequence = sequence;
-        }
-        self.page.sequence = sequence;
-        drop(mailbox);
-        if let Some(route) = &mut route_page
-            && route.state == RouteState::Page
-        {
-            route.page = Some(self.snapshot()?);
-        }
-        let updates = updates
-            .into_iter()
-            .map(|(path, value)| PagePatch {
-                page_instance_id: page_id,
-                patch: ModelPatch {
-                    surface_id: self.surface_id.into(),
-                    path,
-                    value,
-                },
-            })
-            .collect();
-        Ok(Batch {
-            session_id: self.page.session,
-            sequence,
-            updates,
-            requests,
-            route_request,
-            route_page,
-        })
+        Ok(batch)
     }
-}
-
-fn patch(model: &mut Value, path: &str, value: Value) -> Result<(), SessionError> {
-    // Root replacement would overwrite host-owned edits and is not a page patch.
-    let path = path.strip_prefix('/').ok_or(SessionError::InvalidPatch)?;
-    let mut node = model;
-    let mut segments = path.split('/').peekable();
-    while let Some(segment) = segments.next() {
-        let key = segment.replace("~1", "/").replace("~0", "~");
-        match node {
-            Value::Object(map) => {
-                if segments.peek().is_none() {
-                    map.insert(key, value);
-                    return Ok(());
-                }
-                node = map.entry(key).or_insert_with(|| json!({}));
-            }
-            Value::Array(array) => {
-                let index = key
-                    .parse::<usize>()
-                    .map_err(|_| SessionError::InvalidPatch)?;
-                node = array.get_mut(index).ok_or(SessionError::InvalidPatch)?;
-                if segments.peek().is_none() {
-                    *node = value;
-                    return Ok(());
-                }
-            }
-            _ => return Err(SessionError::InvalidPatch),
-        }
-    }
-    Err(SessionError::InvalidPatch)
 }

@@ -2,7 +2,9 @@
 
 use serde_json::{Value, json};
 use std::{fs, path::Path};
-use tertium_compiler::{action_sources, check_project_screen, check_screen, discover};
+use tertium_compiler::{
+    Project, action_sources, check_project_screen, check_screen, discover, register_catalogs,
+};
 
 const BASIC: &str = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json";
 const TERTIUM: &str = "https://tertium.dev/catalogs/tertium/v1/catalog.json";
@@ -96,7 +98,41 @@ fn distinguishes_schema_and_web_support() {
 }
 
 #[test]
+fn unknown_catalog_names_the_selected_target() {
+    // No renderer is loaded during a native-only screen check.
+    let dir = project_dir(
+        &json!({"name":"Test", "targets":["ios"], "ios":{"bundleId":"org.tertium.test"}}),
+    );
+    let project = discover(dir.path()).unwrap();
+    let ui = surface(
+        json!([{"id":"root","component":"Text","@catalogId":"https://example.test/unknown.json","text":"Hello"}]),
+    );
+    let error = check_project_screen(&project, Path::new(PATH), &ui, &contract()).unwrap_err();
+    assert!(
+        error.contains("target ios") && !error.contains("target web"),
+        "{error}"
+    );
+}
+
+fn portfolio_project(dir: &tempfile::TempDir) -> Project {
+    // Run the original rejection fixtures against the actual Rust declarations.
+    let mut project = discover(dir.path()).unwrap();
+    register_catalogs(&mut project, &[tertium_controls::catalog()]).unwrap();
+    project
+}
+
+#[test]
 fn checks_visibility_in_a_mixed_catalog_surface() {
+    let dir = project_dir(&json!({"name":"Test", "targets":["web"]}));
+    let project = portfolio_project(&dir);
+    let check = |ui: &Value| check_project_screen(&project, Path::new(PATH), ui, &contract());
+    let pass = |ui: &Value| check(ui).unwrap();
+    let fail = |ui: &Value, needles: &[&str]| {
+        let error = check(ui).unwrap_err();
+        for needle in needles {
+            assert!(error.contains(needle), "{error}");
+        }
+    };
     let mut ui = surface(json!([
         {"id":"root", "component":"VisibilityContainer", "@catalogId":TERTIUM, "visible":{"@path":"/enabled"}, "child":"input"},
         {"id":"input", "component":"TextField", "label":"Name", "value":{"@path":"/name"}}
@@ -190,51 +226,40 @@ fn checks_recursive_action_literals_and_exact_payloads() {
 }
 
 #[test]
-fn rust_seed_matches_the_model_and_cannot_compete_with_json() {
-    let mut ui = surface(json!([{"id":"root", "component":"Text", "text":{"@path":"/name"}}]));
-    let mut contract = json!({
-        "model": {"name":"string", "rows":[{"count":"integer"}], "literal":{"@path":"string"}},
-        "seed": {"name":"Pending", "rows":[{"count":2}], "literal":{"@path":"stored data"}},
-        "actions": {},
-    });
+fn rust_descriptors_check_nested_literals_without_a_seed() {
+    // The contract contains only descriptors. Neither JSON nor example data sets a binding type.
+    let mut ui = surface(json!([
+        {"id":"root", "component":"Button", "child":"label", "action":{"event":{"name":"submit","context":{"rows":[{"count":2}]}}}},
+        {"id":"label", "component":"Text", "text":{"@path":"/name"}}
+    ]));
+    let contract =
+        json!({"model":{"name":"string"}, "actions":{"submit":{"rows":[{"count":"integer"}]}}});
     let path = Path::new(PATH);
     check_screen(path, &ui, &contract).unwrap();
     ui["createSurface"]["dataModel"] = json!({});
     let error = check_screen(path, &ui, &contract).unwrap_err();
-    assert!(
-        error.contains("dataModel conflicts with `seed = rust`"),
-        "{error}"
-    );
-    // JSON-only pages keep their original seed behavior.
-    let seed = contract.as_object_mut().unwrap().remove("seed").unwrap();
-    check_screen(path, &ui, &contract).unwrap();
+    assert!(error.contains("dataModel is not allowed"), "{error}");
     ui["createSurface"]
         .as_object_mut()
         .unwrap()
         .remove("dataModel");
-    contract["seed"] = seed;
-    contract["seed"]["rows"][0]["count"] = json!(2.5);
+    let context = "/createSurface/components/0/action/event/context";
+    ui.pointer_mut(context).unwrap()["rows"][0]["count"] = json!(2.5);
     let error = check_screen(path, &ui, &contract).unwrap_err();
     for text in [
         PATH,
-        "Rust seed",
+        "action \"submit\"",
         "field \"rows\"",
         "item 0",
         "expected \"integer\"",
     ] {
         assert!(error.contains(text), "expected {text:?} in {error:?}");
     }
-    contract["seed"]["rows"] = json!([]);
+    ui.pointer_mut(context).unwrap()["rows"] = json!([]);
     check_screen(path, &ui, &contract).unwrap();
-    contract["seed"]["unexpected"] = json!(true);
+    ui.pointer_mut(context).unwrap()["unexpected"] = json!(true);
     let error = check_screen(path, &ui, &contract).unwrap_err();
     assert!(error.contains("unexpected field \"unexpected\""), "{error}");
-    contract["seedError"] = json!("example serializer error");
-    let error = check_screen(path, &ui, &contract).unwrap_err();
-    assert!(
-        error.contains("could not be serialized: example serializer error"),
-        "{error}"
-    );
 }
 
 #[test]
@@ -243,7 +268,7 @@ fn async_context_and_load_hook_are_not_screen_arguments() {
         {"id":"root", "component":"Button", "child":"label", "action":{"event":{"name":"refresh", "context":{"filter":"pending"}}}},
         {"id":"label", "component":"Text", "text":"Refresh"}
     ]));
-    let contract = json!({"model":{}, "seed":{}, "actions":{"refresh":{"filter":"string"}}});
+    let contract = json!({"model":{}, "actions":{"refresh":{"filter":"string"}}});
     let path = Path::new(PATH);
     check_screen(path, &ui, &contract).unwrap();
     let event = "/createSurface/components/0/action/event";
@@ -284,11 +309,7 @@ fn project_dir(manifest: &Value) -> tempfile::TempDir {
 #[test]
 fn selects_catalog_by_id_and_checks_app_bindings_and_action_context() {
     const APP: &str = "https://app.test/catalog.json";
-    let manifest = json!({"name":"Test", "targets":["web"], "controls":[{
-        "catalog":"catalog.json", "components":{
-            "Button":{"implementations":{"web":"button.tsx"}, "bindings":{"label":"string"}}
-        }
-    }]});
+    let manifest = json!({"name":"Test", "targets":["web"]});
     let dir = project_dir(&manifest);
     // The app-owned Button is a leaf and uses an app-defined label schema.
     // The Basic Button in the same screen still needs its referenced child.
@@ -297,15 +318,18 @@ fn selects_catalog_by_id_and_checks_app_bindings_and_action_context() {
             "component":{"const":"Button"},
             "label":{"$ref":"#/$defs/Label"},
             "action":{"$ref":"common_types.json#/$defs/Action"},
-            "note":{"$ref":"#/$defs/Label"}
+            "note":{"$ref":"common_types.json#/$defs/DataBinding"}
         }, "required":["component","label"]}
     }, "$defs":{
         "Label":{"$ref":"common_types.json#/$defs/DynamicString"},
         "anyComponent":{"$ref":"#/components/Button"}, "anyFunction":{"not":{}}
     }});
-    fs::write(dir.path().join("catalog.json"), catalog.to_string()).unwrap();
     fs::write(dir.path().join("button.tsx"), "").unwrap();
-    let project = discover(dir.path()).unwrap();
+    let mut package = json!({"root":dir.path(),"catalog":catalog,"components":{
+        "Button":{"implementations":{"web":"button.tsx"}}
+    }});
+    let mut project = discover(dir.path()).unwrap();
+    register_catalogs(&mut project, std::slice::from_ref(&package)).unwrap();
     let path = Path::new(PATH);
     let mut ui = surface(json!([
         {"id":"root", "component":"Column", "children":["custom","basic"]},
@@ -350,17 +374,18 @@ fn selects_catalog_by_id_and_checks_app_bindings_and_action_context() {
     mixed["targets"] = json!(["web", "ios"]);
     mixed["ios"] = json!({"bundleId":"dev.example.test"});
     fs::write(dir.path().join("tertium.json"), mixed.to_string()).unwrap();
-    let project = discover(dir.path()).unwrap();
+    let mut project = discover(dir.path()).unwrap();
+    register_catalogs(&mut project, std::slice::from_ref(&package)).unwrap();
     let error = check_project_screen(&project, path, &ui, &contract()).unwrap_err();
     assert!(
         error.contains("no implementation for target ios"),
         "{error}"
     );
 
-    let mut unimplemented = manifest;
-    unimplemented["controls"][0]["components"]["Button"]["implementations"] = json!({});
-    fs::write(dir.path().join("tertium.json"), unimplemented.to_string()).unwrap();
-    let project = discover(dir.path()).unwrap();
+    package["components"]["Button"]["implementations"] = json!({});
+    fs::write(dir.path().join("tertium.json"), manifest.to_string()).unwrap();
+    let mut project = discover(dir.path()).unwrap();
+    register_catalogs(&mut project, &[package]).unwrap();
     let error = check_project_screen(&project, path, &ui, &contract()).unwrap_err();
     for expected in [PATH, "custom", "Button", "no implementation for target web"] {
         assert!(error.contains(expected), "{error}");
@@ -370,7 +395,7 @@ fn selects_catalog_by_id_and_checks_app_bindings_and_action_context() {
 #[test]
 fn checks_grid_shape_and_two_action_sources() {
     let dir = project_dir(&json!({"name":"Test", "targets":["web"]}));
-    let project = discover(dir.path()).unwrap();
+    let project = portfolio_project(&dir);
     let path = Path::new(PATH);
     let mut ui = surface(json!([{
         "id":"root", "component":"DataGrid", "@catalogId":TERTIUM, "data":{"@path":"/holdings"},
@@ -396,12 +421,12 @@ fn checks_grid_shape_and_two_action_sources() {
         (
             "/actions/open/row_id",
             json!("integer"),
-            "supplies only row_id: string",
+            "event supplies {\"row_id\":\"string\"}",
         ),
         (
             "/actions/pin",
             json!({"row_id":"string","other":"string"}),
-            "supplies only row_id: string",
+            "event supplies {\"row_id\":\"string\"}",
         ),
     ] {
         let mut malformed = descriptors.clone();
@@ -422,12 +447,33 @@ fn checks_grid_shape_and_two_action_sources() {
 }
 
 #[test]
-fn checks_plot_numeric_series_and_binding_wire_shape() {
+fn checks_app_owned_numeric_series_and_binding_wire_shape() {
+    // The framework catalog alone cannot supply the app's control.
+    const APP: &str = "https://app.test/catalog.json";
+    let dir = project_dir(&json!({"name":"Test", "targets":["web"]}));
+    let mut project = portfolio_project(&dir);
     let mut ui = surface(json!([{
-        "id":"root", "component":"PerformancePlot", "@catalogId":TERTIUM, "points":{"@path":"/series"}
+        "id":"root", "component":"PerformancePlot", "@catalogId":APP, "points":{"@path":"/series"}
     }]));
     let mut descriptors = json!({"model":{"series":[{"x":"integer","y":"number"}]},"actions":{}});
     let path = Path::new(PATH);
+    let error = check_project_screen(&project, path, &ui, &descriptors).unwrap_err();
+    assert!(error.contains("unknown catalog"), "{error}");
+
+    fs::write(dir.path().join("plot.tsx"), "").unwrap();
+    let plot = tertium_controls::Definition {
+        name: "PerformancePlot",
+        implementations: &[("web", "plot.tsx")],
+        properties: vec![(
+            "points",
+            tertium_controls::Role::Binding(json!([{"x":"number","y":"number"}])),
+        )],
+    };
+    let package = tertium_controls::package(dir.path().to_str().unwrap(), APP, [plot]);
+    register_catalogs(&mut project, &[tertium_controls::catalog(), package]).unwrap();
+    let check_screen = |path: &Path, ui: &Value, contract: &Value| {
+        check_project_screen(&project, path, ui, contract)
+    };
     check_screen(path, &ui, &descriptors).unwrap();
     descriptors["model"]["series"][0]["y"] = json!("string");
     let error = check_screen(path, &ui, &descriptors).unwrap_err();

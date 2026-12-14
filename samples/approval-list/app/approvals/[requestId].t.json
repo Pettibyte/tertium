@@ -8,7 +8,6 @@
       { "id": "heading", "component": "Text", "text": "Approval detail" },
       { "id": "title", "component": "Text", "text": { "@path": "/title" } },
       { "id": "request_id", "component": "Text", "text": { "@path": "/request_id" } }
-    ],
-    "dataModel": { "title": "", "request_id": "" }
+    ]
   }
 }

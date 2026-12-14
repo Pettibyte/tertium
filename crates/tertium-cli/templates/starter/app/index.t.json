@@ -19,7 +19,6 @@
       },
       { "id": "submit_label", "component": "Text", "text": "Check code" },
       { "id": "status", "component": "Text", "text": { "@path": "/status" }, "@accessibility": { "live": "polite" } }
-    ],
-    "dataModel": { "reference": "", "status": "" }
+    ]
   }
 }

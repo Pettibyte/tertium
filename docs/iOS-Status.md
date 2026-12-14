@@ -10,6 +10,22 @@ This document records test evidence for the iOS work in [the development plan](P
 - At 8 GiB, first boot stalled and a retry reported `Data Migration Failed`. The 16 GiB result does not isolate the cause of the earlier failure.
 - The SwiftUI renderer candidate is A2UI `v0.13.0+swift` (`f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f`). The renderer pin and the repository's A2UI schema pin are separate.
 
+## M1–M5 refactor verification
+
+The working tree based on `a051dd7` passed all four Swift core tests and the standalone renderer probe on `macvm`. All 13 generated app tests passed on the iPhone 17 Simulator:
+
+- **Starter (4):** The [form and external Rating control](ios-screenshots/refactor-starter.png) accepted actions. Tests also checked selection, conditional fields, and the bound list.
+- **Approvals (7):** Tests covered storage, foreground return, protected routes, and startup paths. A missing batch now [stops the session before a write](ios-screenshots/refactor-fault.png). This replaces the earlier draft recovery behavior.
+- **Portfolio (2):** Tests covered [grid actions](ios-screenshots/refactor-holdings.png), layout changes, plot ranges, and localized validation. The localization test passed again in [dark mode with extra-extra-large text](ios-screenshots/refactor-dark.png).
+
+The first run exposed missing action buttons in Rating and DataGrid. The Swift renderer validates each component separately. Adding catalog definitions allowed validation but did not resolve the nested label bindings. The iOS generator now expands local schema references and preserves upstream binding references. The shared catalog did not change.
+
+On `macvm`, see `~/tertium-refactor.ZOlnz0/` for `core.log`, `Probe.xcresult`, `results/GeneratedIOS.xcresult`, and `DarkPortfolio.xcresult`. See the [test instructions](../hosts/ios/README.md) to repeat the checks.
+
+After the plot moved into the [portfolio catalog](../samples/portfolio/src/controls.rs), both portfolio tests passed again. See `~/tertium-refactor.ZOlnz0/AppPlot.xcresult` on `macvm`.
+
+The next three sections record results from before the refactor.
+
 ## Milestone 1 — Renderer intake
 
 On macOS, run `swift test --package-path hosts/ios --force-resolved-versions`. Both tests passed on `macvm` at base revision `0db60e5` with the intake changes in this checkout.
@@ -42,6 +58,6 @@ Two XCUITests passed against the app produced by the CLI. The generated form use
 | --- | --- | --- |
 | 1 — Shared form | Swift core, fixture UI test, Rust-backed validation and selection tests, and label rebuild passed. | Manual VoiceOver check. |
 | 2 — Generated starter | External build, form, bound list, and conditional section passed. Hiding reduced the layout gap and dismissed the keyboard. | Explicit hardware and VoiceOver focus fallback. |
-| 3 — Async state and storage | List states, draft retention, foreground return, dropped-batch recovery, and storage round trips and failures passed. | Duplicate and late results, non-empty selection while a list updates, and deliberate view recreation. |
+| 3 — Async state and storage | List states, draft retention, foreground return, stop before a write after a missing batch, and storage round trips and failures passed. | Duplicate and late results, non-empty selection while a list updates, and deliberate view recreation. |
 | 4 — Navigation and links | Drawer, sign-in resume, Back, startup precedence and denial, and link-file fixtures passed. | Signed-device Universal Links, live association, and browser fallback. |
-| 5 — Controls, theme, and localization | Portfolio passed wide and narrow layouts, row actions, range changes, and localized validation in light and dark. | App-owned Swift control packages, forced appearances, hardware keyboard focus and contrast checks, and VoiceOver. |
+| 5 — Controls, theme, and localization | External Rating, grid layouts, row actions, range changes, and localized validation in light and dark passed. | Forced appearances, hardware keyboard focus and contrast checks, and VoiceOver. |

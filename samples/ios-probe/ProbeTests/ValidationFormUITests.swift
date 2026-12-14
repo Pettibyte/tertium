@@ -6,8 +6,9 @@ final class ValidationFormUITests: XCTestCase {
     func testRendererUsesExactValidationFixtures() {
         // The visible update proves that the probe received the matching A2UI action.
         #if TERTIUM_GENERATED_TEST
-        // Test the app built by ttm and installed before this suite runs.
+        // Reject any extra mount or change outside /status during these actions.
         let app = XCUIApplication(bundleIdentifier: "org.tertium.generated-check")
+        app.launchArguments = ["--tertium-status-only"]
         #else
         let app = XCUIApplication()
         #endif
@@ -27,7 +28,7 @@ final class ValidationFormUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["probe-error"].exists)
         capture("02-validation-patch", app: app)
 
-        #if TERTIUM_RUST || TERTIUM_GENERATED_TEST
+        #if TERTIUM_GENERATED_TEST
         // Type without another tap. The error patch must leave the field and caret active.
         field.typeText("C")
         XCTAssertEqual(field.value as? String, "ABC")
@@ -42,11 +43,11 @@ final class ValidationFormUITests: XCTestCase {
         #endif
     }
 
-    #if TERTIUM_RUST
+    #if TERTIUM_GENERATED_TEST
     @MainActor
     func testValidationKeepsSelectedDraft() {
         // A typing replacement proves the patch did not collapse a non-empty selection.
-        let app = XCUIApplication()
+        let app = XCUIApplication(bundleIdentifier: "org.tertium.generated-check")
         app.launch()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
@@ -63,9 +64,18 @@ final class ValidationFormUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "C")
         capture("04-replaced-selected-draft", app: app)
     }
-    #endif
 
-    #if TERTIUM_GENERATED_TEST
+    @MainActor
+    func testExternalRatingPackage() {
+        // A numeric binding must cross both the generated Swift factory and typed Rust adapter.
+        let app = XCUIApplication(bundleIdentifier: "org.tertium.generated-check")
+        app.launch()
+        let rate = app.buttons.matching(NSPredicate(format: "label == %@", "Rate")).firstMatch
+        XCTAssertTrue(rate.waitForExistence(timeout: 15))
+        rate.tap()
+        XCTAssertTrue(app.staticTexts["Rated 4"].waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testGeneratedConditionalSectionAndList() {
         // This app was produced by ttm from the extended starter in an external directory.

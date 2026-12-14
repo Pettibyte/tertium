@@ -1,0 +1,24 @@
+[
+  {
+    "name":"duplicate",
+    "batches":[
+      {"sessionId":7,"sequence":1,"messages":[],"requests":[{"pageInstanceId":0,"requestId":1,"kind":"storageSet","key":"saved","value":"/"}]},
+      {"sessionId":7,"sequence":1,"messages":[],"requests":[{"pageInstanceId":0,"requestId":1,"kind":"storageSet","key":"saved","value":"/"}]}
+    ],
+    "expectedWrites":1
+  },
+  {
+    "name":"gap",
+    "batches":[
+      {"sessionId":7,"sequence":2,"messages":[],"requests":[{"pageInstanceId":0,"requestId":1,"kind":"storageSet","key":"saved","value":"/"}]}
+    ],
+    "expectedWrites":0
+  },
+  {
+    "name":"historyFailure",
+    "batches":[
+      {"sessionId":7,"sequence":1,"history":{"mode":"replace","path":"/missing"},"mount":{"state":"notFound"},"messages":[],"requests":[]}
+    ],
+    "expectedWrites":0
+  }
+]

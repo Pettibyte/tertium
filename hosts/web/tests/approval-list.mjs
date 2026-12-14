@@ -161,42 +161,59 @@ async function storage(page) {
 }
 
 // Inject only into the scratch bootstrap. The release build above uses no test hooks.
-function mountForTest(mount, container, session, ...args) {
-  const dispatch = session.dispatch_event_json.bind(session);
-  const recover = session.recover_json.bind(session);
-  const trace = { events: [], requests: [], recoveries: [], skipped: null };
-  let lastBatch;
-  let skipNextSave = false;
+function mountForTest(mount, container, open, ...args) {
+  const trace = { events: [], requests: [], mounts: [], writes: 0, closes: 0, frees: 0 };
+  const write = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (...args) {
+    trace.writes++;
+    return write.apply(this, args);
+  };
+  let fault;
   let visibility = 'visible';
 
   Object.defineProperty(document, 'visibilityState', { get: () => visibility });
-  session.dispatch_event_json = json => {
-    const event = JSON.parse(json);
-    const result = dispatch(json);
-    const batch = JSON.parse(result);
-    trace.events.push(event);
-    trace.requests.push(...batch.requests);
-    if (skipNextSave && event.kind === 'action' && event.name === 'save_filter') {
-      // Hide the save batch and deliver the last batch again. The next event reveals the gap.
-      skipNextSave = false;
-      trace.skipped = batch.requests[0];
-      return lastBatch;
+  const mounted = mount(container, wake => {
+    // Shared fault fixtures supply complete responses instead of corrupting Rust output.
+    const fixture = window.sessionFixture;
+    if (fixture?.name === 'historyFailure') {
+      history.replaceState = () => { throw new Error('Injected history failure'); };
     }
-    lastBatch = result;
-    return result;
-  };
-  session.recover_json = watermark => {
-    const result = recover(watermark);
-    trace.recoveries.push({ watermark, sequence: JSON.parse(result).sequence });
-    return result;
-  };
-  const mounted = mount(container, session, ...args);
+    const session = fixture ? {
+      session_id: () => 7,
+      dispatch_event_json: () => JSON.stringify(fixture.batches.shift()),
+      close() {}, free() {},
+    } : open(wake);
+    return {
+      session_id: () => session.session_id(),
+      close() { trace.closes++; session.close(); },
+      free() { trace.frees++; session.free(); },
+      dispatch_event_json(json) {
+        const event = JSON.parse(json);
+        trace.events.push(event);
+        const result = session.dispatch_event_json(json);
+        if (result === undefined) return result;
+        const batch = JSON.parse(result);
+        if (batch.mount) trace.mounts.push({ sessionId: batch.sessionId, ...batch.mount });
+        trace.requests.push(...batch.requests);
+        if (fault && event.name === 'save_filter') {
+          // Corrupt only the reply carrying the write, never Rust state.
+          if (fault === 'duplicate') batch.sequence--;
+          if (fault === 'gap') batch.sequence++;
+          if (fault === 'wrong session') batch.sessionId = 0;
+          if (fault === 'renderer') batch.messages.push({ version: 'invalid' });
+          if (fault === 'bridge') throw new Error('Injected bridge fault');
+          return JSON.stringify(batch);
+        }
+        return result;
+      },
+    };
+  }, ...args);
   window.__tertiumTest = {
     trace,
-    snapshot: () => JSON.parse(session.snapshot_json()),
+    navigate: mounted.navigate,
     detach: mounted.detach,
     attach: mounted.attach,
-    dropNextSave: () => { skipNextSave = true; },
+    corrupt: kind => { fault = kind; },
     visibility: next => {
       visibility = next;
       document.dispatchEvent(new Event('visibilitychange'));
@@ -217,18 +234,20 @@ async function instrumentBuild() {
 }
 
 const trace = page => page.evaluate(() => window.__tertiumTest.trace);
-const snapshot = page => page.evaluate(() => window.__tertiumTest.snapshot());
+const activeMount = async page => (await trace(page)).mounts.at(-1);
+const resume = page => text(page, 'Back in approvals. Select Refresh to check for changes.');
 const countEvents = (trace, kind) => trace.events.filter(event => event.kind === kind).length;
 const countLoads = trace => trace.requests.filter(request => request.kind === 'storageGet').length;
 
-async function lifecycleAndRecovery(page) {
+async function lifecycle(page) {
   // Hold both the started and the cancelled timer without waiting for wall-clock time.
   await holdSlowTimer(page);
   await page.goto(url);
   await expect(text(page, 'Approve laptop purchase')).toBeVisible();
   const field = filterField(page);
   const refresh = button(page, 'Refresh');
-  const initial = await snapshot(page);
+  const initial = await activeMount(page);
+  await expect(resume(page)).toHaveCount(0);
   await field.fill('slow');
   await refresh.click();
   await expect(text(page, 'Loading approvals…')).toBeVisible();
@@ -236,39 +255,42 @@ async function lifecycleAndRecovery(page) {
   await field.fill('unsaved draft');
   await field.evaluate(node => node.setSelectionRange(2, 6));
   const original = await field.elementHandle();
-  await page.evaluate(() => window.__tertiumTest.dropNextSave());
   await button(page, 'Save filter').evaluate(node => node.click());
+  await expect(text(page, 'Filter saved.')).toBeVisible();
+  // The next navigation should load the original unfiltered fixture.
+  await page.evaluate(() => localStorage.clear());
   await page.evaluate(() => {
     window.__tertiumTest.visibility('hidden');
     window.__tertiumTest.visibility('hidden');
     window.__tertiumTest.visibility('visible');
   });
-  await expect(text(page, 'Could not save the filter.')).toBeVisible();
+  await expect(resume(page)).toBeVisible();
   await assertDraft(field, 'unsaved draft', 2, 6, original);
   await original?.dispose();
-  const recovered = await trace(page);
-  const running = recovered.requests.find(request => request.kind === 'delay' && request.ms === 2000);
+  const resumed = await trace(page);
+  const running = resumed.requests.find(request => request.kind === 'delay' && request.ms === 2000);
   assert.ok(running);
-  assert.equal(await page.evaluate(() => window.approvalTimer.starts()), 1,
-    'duplicate must not start the same request twice');
-  assert.equal(recovered.skipped.kind, 'storageSet');
-  assert.equal(recovered.recoveries.length, 1);
-  assert.equal(countEvents(recovered, 'lifecycle'), 3, 'deduplicated visibility plus startup');
-  assert.equal(countEvents(recovered, 'action'), 2);
-  assert.equal(countLoads(recovered), 1);
-  assert.equal(await page.evaluate(() => localStorage.length), 0, 'skipped save must not write');
+  assert.equal(await page.evaluate(() => window.approvalTimer.starts()), 1);
+  assert.equal(resumed.events[0].foreground, true);
+  assert.deepEqual(resumed.events.filter(event => event.kind === 'lifecycle').map(event => event.foreground), [false, true]);
+  assert.equal(countEvents(resumed, 'action'), 2);
+  assert.equal(resumed.writes, 1);
+  assert.equal(countLoads(resumed), 1);
 
   // Recreate the view while the started request is still pending.
   await page.evaluate(() => window.__tertiumTest.detach());
   await expect(field).toHaveCount(0);
   await page.evaluate(() => window.__tertiumTest.attach());
   await expect(field).toHaveValue('unsaved draft');
-  assert.equal((await snapshot(page)).pageInstanceId, initial.pageInstanceId);
+  await expect(resume(page)).toBeVisible();
+  assert.equal((await activeMount(page)).pageInstanceId, initial.pageInstanceId);
   await page.evaluate(() => window.approvalTimer.release());
   await expect(text(page, 'Approve office supplies')).toBeVisible();
   const completed = await trace(page);
   assert.equal(completed.events.filter(event => event.kind === 'result' && event.requestId === running.requestId).length, 1);
-  assert.equal(completed.events.filter(event => event.kind === 'result' && event.requestId === recovered.skipped.requestId).length, 0);
+  assert.equal(countEvents(completed, 'attached'), 1);
+  assert.equal(countEvents(completed, 'lifecycle'), 2);
+  assert.equal(completed.writes, 1);
   assert.equal(countEvents(completed, 'action'), 2);
   assert.equal(countLoads(completed), 1);
 
@@ -280,7 +302,7 @@ async function lifecycleAndRecovery(page) {
   await expect(text(page, 'Approvals demo')).toBeVisible();
   await page.goBack();
   await expect(text(page, 'Approve laptop purchase')).toBeVisible();
-  const reopened = await snapshot(page);
+  const reopened = await activeMount(page);
   assert.equal(reopened.sessionId, initial.sessionId);
   assert.notEqual(reopened.pageInstanceId, initial.pageInstanceId);
   // Deliberately call the old adapter callback after its cancellation.
@@ -296,11 +318,62 @@ async function lifecycleAndRecovery(page) {
   await field.fill('unsaved again');
   await page.reload();
   await expect(text(page, 'Approve laptop purchase')).toBeVisible();
-  const reloaded = await snapshot(page);
+  await expect(resume(page)).toHaveCount(0);
+  const reloaded = await activeMount(page);
   assert.notEqual(reloaded.sessionId, reopened.sessionId);
   // Instance IDs are scoped to a session and can start at the same value after reload.
   assert.equal(countLoads(await trace(page)), 1);
   await expect(field).toHaveValue('');
+}
+
+async function fatalFaults(page) {
+  const fixtures = JSON.parse(await readFile(join(checkout, 'tests/session/faults.json'), 'utf8'));
+  await page.addInitScript(cases => {
+    const name = new URL(location.href).searchParams.get('fixture');
+    window.sessionFixture = cases.find(item => item.name === name);
+  }, fixtures);
+  for (const { name, expectedWrites, batches } of fixtures) {
+    await page.goto(`${url}?fixture=${name}`);
+    await expect(button(page, 'Restart')).toBeVisible();
+    const failed = await trace(page);
+    assert.equal(failed.writes, expectedWrites, name);
+    assert.equal(failed.events.length, batches.length, name);
+    assert.equal(failed.closes, 1);
+    assert.equal(failed.frees, 1);
+    await page.evaluate(() => window.__tertiumTest.navigate('/'));
+    assert.deepEqual(await trace(page), failed, name);
+  }
+  await page.evaluate(() => localStorage.clear());
+  // Also exercise faults after a real page mount, with a live WASM handle.
+  for (const fault of ['duplicate', 'gap', 'wrong session', 'bridge', 'renderer', 'history']) {
+    await page.goto(url);
+    await expect(text(page, 'Approve laptop purchase')).toBeVisible();
+    await filterField(page).fill('draft');
+    if (fault === 'history') {
+      await page.evaluate(() => {
+        history.pushState = () => { throw new Error('Injected history fault'); };
+        window.__tertiumTest.navigate('/');
+      });
+    } else {
+      await page.evaluate(kind => window.__tertiumTest.corrupt(kind), fault);
+      await button(page, 'Save filter').click();
+    }
+    await expect(page.getByRole('alert')).toContainText('may have succeeded');
+    await expect(button(page, 'Restart')).toBeVisible();
+    const failed = await trace(page);
+    if (fault !== 'history') assert.equal(failed.requests.at(-1).kind, 'storageSet');
+    assert.equal(failed.writes, 0, fault);
+    assert.equal(failed.closes, 1);
+    assert.equal(failed.frees, 1);
+    await page.evaluate(() => {
+      window.__tertiumTest.visibility('hidden');
+      window.__tertiumTest.navigate('/');
+      window.__tertiumTest.attach();
+    });
+    assert.deepEqual(await trace(page), failed, fault);
+  }
+  await button(page, 'Restart').click();
+  await expect(text(page, 'Approve laptop purchase')).toBeVisible();
 }
 
 const drawerButton = page => button(page, 'Open navigation');
@@ -419,6 +492,33 @@ async function inBothBrowsers(label, test) {
   });
 }
 
+async function wakeDelivery() {
+  // Block only the scratch app's load before its first host request. Nothing but
+  // a deferred WASM wake can make progress. A wake during polling needs a new turn.
+  const controller = join(app, 'app/approvals/index.t.rs');
+  const source = await readFile(controller, 'utf8');
+  const load = 'async fn load(ctx: Ctx) {';
+  assert.ok(source.includes(load));
+  await writeFile(controller, source.replace(load, `${load}
+        let mut remaining = 2;
+        std::future::poll_fn(move |cx| {
+            if remaining == 0 { return std::task::Poll::Ready(()); }
+            remaining -= 1;
+            cx.waker().wake_by_ref();
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }).await;`));
+  run(app, 'build', 'web');
+  await instrumentBuild();
+  await inBothBrowsers('deferred wake', async page => {
+    await page.goto(url);
+    await expect(text(page, 'Approve laptop purchase')).toBeVisible();
+    const { events } = await trace(page);
+    assert.deepEqual(events.slice(0, 5).map(event => event.kind), ['startup', 'attached', 'wake', 'wake', 'result']);
+    assert.equal(events.filter(event => event.kind === 'wake').length, 2);
+  });
+}
+
 async function routedPreview() {
   const route = 'http://localhost:3000/sign-in';
   await serve(cli, ['dev', 'web'], route, async () => {
@@ -459,8 +559,10 @@ try {
   });
   await inBothBrowsers('routing and access', routes);
   await instrumentBuild();
-  await inBothBrowsers('lifecycle and recovery', lifecycleAndRecovery);
+  await inBothBrowsers('lifecycle', lifecycle);
+  await inBothBrowsers('fatal faults', fatalFaults);
   await routedPreview();
+  await wakeDelivery();
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

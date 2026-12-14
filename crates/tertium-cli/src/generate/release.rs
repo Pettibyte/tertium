@@ -1,0 +1,97 @@
+//! Match the resolved Cargo graph to the checkout that supplies generated hosts.
+//! This development CLI packages local path dependencies, not independent host SDKs.
+use super::CHECKOUT;
+use serde::Deserialize;
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tertium_compiler::Project;
+
+#[derive(Deserialize)]
+struct Graph {
+    packages: Vec<Package>,
+}
+
+#[derive(Deserialize)]
+struct Package {
+    name: String,
+    version: String,
+    manifest_path: PathBuf,
+}
+
+/// Inspect the actual resolved versions, including transitive and target dependencies.
+pub(super) fn check(project: &Project) -> Result<(), String> {
+    let output = Command::new("cargo")
+        .args(["metadata", "--format-version", "1"])
+        .current_dir(&project.root)
+        .output()
+        .map_err(|e| format!("cargo metadata: {e}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    let graph: Graph = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
+    let checkout = Path::new(CHECKOUT)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    matched(&checkout, &graph.packages, &project.targets)
+}
+
+// Check every copy. A valid direct dependency cannot excuse another incompatible one.
+fn matched(checkout: &Path, packages: &[Package], targets: &[String]) -> Result<(), String> {
+    let release = env!("CARGO_PKG_VERSION");
+    for (name, source, target) in [
+        ("tertium", "crates/tertium", None),
+        ("tertium-macros", "crates/tertium-macros", None),
+        ("tertium-session", "crates/tertium-session", None),
+        ("tertium-controls", "crates/tertium-controls", None),
+        (
+            "tertium-control-macros",
+            "crates/tertium-control-macros",
+            None,
+        ),
+        ("tertium-web-bridge", "hosts/web/bridge", Some("web")),
+        ("tertium-ios-bridge", "hosts/ios/bridge", Some("ios")),
+    ] {
+        let expected = checkout.join(source).join("Cargo.toml");
+        let mut found = false;
+        for pkg in packages.iter().filter(|pkg| pkg.name == name) {
+            if pkg.version != release || pkg.manifest_path != expected {
+                return Err(format!(
+                    "Mixed Tertium build: {name} {} at {}. Use {release} from {}",
+                    pkg.version,
+                    pkg.manifest_path.display(),
+                    expected.display()
+                ));
+            }
+            found = true;
+        }
+        if !found && target.is_none_or(|t| targets.iter().any(|s| s == t)) {
+            return Err(format!("Missing {name} from {}", expected.display()));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_a_second_checkout_or_an_old_release() {
+        // Check version and identity independently.
+        let root = Path::new("checkout");
+        for (version, path) in [(env!("CARGO_PKG_VERSION"), "other"), ("0.0.0", "checkout")] {
+            let pkg = Package {
+                name: "tertium".into(),
+                version: version.into(),
+                manifest_path: Path::new(path).join("crates/tertium/Cargo.toml"),
+            };
+            assert!(
+                matched(root, &[pkg], &[])
+                    .unwrap_err()
+                    .contains("Mixed Tertium")
+            );
+        }
+    }
+}

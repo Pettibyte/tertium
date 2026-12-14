@@ -4,8 +4,10 @@
     "surfaceId": "approval_list",
     "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
     "components": [
-      { "id": "root", "component": "Column", "children": ["title", "filter", "refresh", "save", "forget", "save_route", "storage_status", "status", "rows"] },
+      { "id": "root", "component": "Column", "children": ["title", "editor", "save_route", "storage_status", "resume_status", "status", "rows", "translate"] },
       { "id": "title", "component": "Text", "text": "Approval list" },
+      { "id": "editor", "component": "VisibilityContainer", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "visible": { "@path": "/filter_ready" }, "child": "controls" },
+      { "id": "controls", "component": "Column", "children": ["filter", "refresh", "save", "forget"] },
       { "id": "filter", "component": "TextField", "label": "Filter", "value": { "@path": "/filter" } },
       {
         "id": "refresh",
@@ -27,6 +29,9 @@
       { "id": "save_route_label", "component": "Text", "text": "Use list as start page" },
       { "id": "storage_status", "component": "Text", "text": { "@path": "/storage_status" }, "@accessibility": { "live": "polite" } },
       { "id": "status", "component": "Text", "text": { "@path": "/status" }, "@accessibility": { "live": "polite" } },
+      { "id": "resume_status", "component": "Text", "text": { "@path": "/resume_status" }, "@accessibility": { "live": "polite" } },
+      { "id": "translate", "component": "Button", "child": "translate_label", "action": { "event": { "name": "translate_status" } } },
+      { "id": "translate_label", "component": "Text", "text": "List status: English / Deutsch" },
       { "id": "rows", "component": "List", "children": { "path": "/rows", "componentId": "row" } },
       { "id": "row", "component": "Button", "child": "row_label", "action": { "event": { "name": "open_request", "context": { "request_id": { "@path": "id" } } } } },
       { "id": "row_label", "component": "Text", "text": { "@path": "label" } }

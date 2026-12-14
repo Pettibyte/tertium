@@ -19,6 +19,30 @@ Watching app/ for screen changes
 
 `check` validates screen definitions, Rust bindings, route conflicts, and access declarations. The Web preview refreshes after you change a `.t.json` file. Rebuild the native apps to check their layout and behavior. The Web preview does not start the optional HTTP server.
 
+## Diagnose session errors
+
+If your app ignores an action or stops a session, enable diagnostics at build time. Run one of these commands from your project root:
+
+```sh
+TERTIUM_SESSION_DIAGNOSTICS=1 ttm dev web
+TERTIUM_SESSION_DIAGNOSTICS=1 ttm build web
+TERTIUM_SESSION_DIAGNOSTICS=1 ttm build ios
+```
+
+For Web, open the browser console. For the iOS Simulator, build on a Mac and open the Xcode debug console.
+
+```text
+[Tertium] Session 7: rejected WrongPage
+[Tertium] Session 7: fatal InvalidPatch — session stopped
+```
+
+- `rejected` means the session ignored the input and can accept more events.
+- `fatal` means the session stopped. Restart the app session to continue.
+
+If the session fails to open, the message has no session ID. Diagnostics never include event payloads or model values.
+
+Diagnostics are off by default. Before distribution, unset the variable and rebuild the app. Changing the environment at launch does not change a compiled build.
+
 ## Build the apps
 
 Build the Web bundle and a signed Android release:

@@ -211,7 +211,7 @@ async function serve(test) {
 try {
   // Keep the starter's external Cargo paths; never change the generated host files.
   run(scratch, 'new', 'portfolio');
-  for (const entry of ['app', 'src', 'tertium.json']) await cp(join(sample, entry), join(app, entry), { recursive: true });
+  for (const entry of ['app', 'src', 'controls', 'tertium.json']) await cp(join(sample, entry), join(app, entry), { recursive: true });
   const config = JSON.parse(await readFile(join(sample, 'tertium.json'), 'utf8'));
   for (const mode of ['system', 'light', 'dark']) {
     config.theme.mode = mode;

@@ -1,29 +1,33 @@
 //! App-owned demo records, session state, and saved-route lookup.
 
-use std::cell::Cell;
-use tertium::{Route, Storage};
+use tertium::{Lifecycle, Route, StartupContext};
 
 include!(concat!(env!("CARGO_MANIFEST_DIR"), "/.tertium/pages.rs"));
 
 pub(crate) const SAVED_ROUTE_KEY: &str = "approval-start-page";
 
-thread_local! {
-    // The demo runs one session per WASM instance. Reload starts signed out.
-    static SIGNED_IN: Cell<bool> = const { Cell::new(false) };
+/// Sign-in and foreground reminders belong to one open session.
+#[derive(Default)]
+pub struct App {
+    signed_in: bool,
+    refresh_due: bool,
+    status_language: Language,
 }
 
-pub(crate) fn signed_in() -> bool {
-    SIGNED_IN.get()
+/// The demo translates only the list's loading and result messages.
+#[derive(Default, Clone, Copy)]
+enum Language {
+    #[default]
+    English,
+    German,
 }
 
-pub(crate) async fn verify_demo_code(code: &str) -> bool {
-    if code.trim() != "demo" {
-        return false;
-    }
-    SIGNED_IN.set(true);
-    true
+/// The CLI supplies all catalogs this sample needs.
+pub fn catalogs() -> Vec<serde_json::Value> {
+    vec![]
 }
 
+/// Look up the same fixture records for list labels and access checks.
 pub(crate) fn request_title(id: &str) -> Option<&'static str> {
     match id {
         "laptop-42" => Some("Approve laptop purchase"),
@@ -34,7 +38,19 @@ pub(crate) fn request_title(id: &str) -> Option<&'static str> {
 }
 
 /// Restore only a route that the app saved, not sign-in state or drafts.
-async fn startup(storage: Storage) -> Option<Route> {
-    let path = storage.get::<String>(SAVED_ROUTE_KEY).await.ok()??;
+async fn startup(ctx: StartupContext<App>) -> Option<Route> {
+    let path = ctx
+        .system()
+        .storage()
+        .get::<String>(SAVED_ROUTE_KEY)
+        .await
+        .ok()??;
     routes::TABLE.match_path(&path)
+}
+
+/// Let the list offer a refresh without resubmitting a live filter.
+fn lifecycle(app: &mut App, event: Lifecycle) {
+    if matches!(event, Lifecycle::Foregrounded) {
+        app.refresh_due = true;
+    }
 }

@@ -1,22 +1,34 @@
-// Implements Tertium's generic grid and read-only plot with native SwiftUI views.
+// Implements Tertium's visibility container and data grid with native SwiftUI views.
 import A2UICore
-import Charts
+import A2UISwiftUI
 import OrderedJSON
 import SwiftUI
 
-struct TertiumRowAction {
-    let name: String
-    let source: String
-    let rowID: String
+@MainActor enum TertiumControls {
+    static func view(_ name: String, node: Node) -> AnyView {
+        // Only this package knows its component names and SwiftUI views.
+        switch name {
+        case "VisibilityContainer": AnyView(VisibilityContainer(node: node))
+        case "DataGrid": AnyView(TertiumDataGrid(node: node))
+        default: AnyView(EmptyView())
+        }
+    }
 }
 
-extension EnvironmentValues {
-    @Entry var tertiumRowAction: (@MainActor (TertiumRowAction) -> Void)? = nil
+private struct VisibilityContainer: View {
+    let node: Node
+
+    var body: some View {
+        // Hidden children leave layout and focus, but their drafts stay in the model.
+        if node.bool(for: "visible") == true, let child = node.child(for: "child") {
+            ComponentNodeView(node: child)
+        }
+    }
 }
 
 struct TertiumDataGrid: View {
     let node: Node
-    @Environment(\.tertiumRowAction) private var dispatch
+    @Environment(\.tertiumAction) private var dispatch
     @State private var wide = false
     @FocusState private var focus: Focus?
 
@@ -97,7 +109,9 @@ struct TertiumDataGrid: View {
         return HStack {
             ForEach(actions) { action in
                 Button {
-                    dispatch?(TertiumRowAction(name: action.id, source: node.id, rowID: row.id))
+                    if let event = try? ControlAction(source: node.id, name: action.id, payload: Selected(row_id: row.id)) {
+                        dispatch?(event)
+                    }
                 } label: {
                     Text(action.label).frame(minHeight: 44)
                 }
@@ -107,6 +121,7 @@ struct TertiumDataGrid: View {
         }
     }
 
+    private struct Selected: Encodable { let row_id: String }
     private enum Focus: Hashable { case grid, action(String, String) }
     private struct Action: Identifiable { let id: String; let label: String }
 
@@ -128,30 +143,6 @@ struct TertiumDataGrid: View {
             }
         }
     }
-}
-
-struct TertiumPerformancePlot: View {
-    let node: Node
-
-    var body: some View {
-        // The shared page supplies an accessible summary and data list instead of chart focus.
-        if let points: [Point] = decode(node.jsonValue(for: "points")), !points.isEmpty {
-            Chart(points.indices, id: \.self) { index in
-                let point = points[index]
-                if points.count == 1 {
-                    PointMark(x: .value("X", point.x), y: .value("Y", point.y))
-                } else {
-                    LineMark(x: .value("X", point.x), y: .value("Y", point.y))
-                }
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .frame(height: 120)
-            .accessibilityHidden(true)
-        }
-    }
-
-    private struct Point: Decodable { let x: Double; let y: Double }
 }
 
 private func decode<Value: Decodable>(_ json: JSONValue?) -> Value? {

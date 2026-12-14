@@ -6,9 +6,6 @@
     "catalogs": {
       "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json": [
         "Button", "CheckBox", "ChoicePicker", "Column", "List", "Row", "Text", "TextField"
-      ],
-      "https://tertium.dev/catalogs/tertium/v1/catalog.json": [
-        "DataGrid", "PerformancePlot", "VisibilityContainer"
       ]
     }
   },
@@ -20,9 +17,6 @@
     "catalogs": {
       "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json": [
         "Button", "ChoicePicker", "Column", "List", "Text", "TextField"
-      ],
-      "https://tertium.dev/catalogs/tertium/v1/catalog.json": [
-        "DataGrid", "PerformancePlot", "VisibilityContainer"
       ]
     }
   }

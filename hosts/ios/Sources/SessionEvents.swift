@@ -1,10 +1,9 @@
-// Defines the iOS view of the ordered Rust session wire contract.
-#if TERTIUM_RUST
+// Wire types and pre-effect checks shared by the generated app and macOS fixture tests.
 import A2UICore
 import OrderedJSON
 
 struct SessionEvent: Encodable {
-    enum Kind: String, Encodable { case startup, routeCommit, attached, action, navigate, lifecycle, result, tick }
+    enum Kind: String, Encodable { case startup, attached, action, navigate, lifecycle, result, wake }
     let kind: Kind
     var requestId: UInt32? = nil
     var pageInstanceId: UInt32? = nil
@@ -29,47 +28,61 @@ struct SessionEvent: Encodable {
 
 struct SessionBatch: Decodable {
     let sessionId: UInt32
-    let sequence: UInt32
-    let updates: [PagePatch]
+    var sequence: UInt32
+    let messages: [JSONValue]
     let requests: [HostRequest]
-    let routeRequest: RouteRequest?
-    let routePage: RoutePage?
-}
-
-struct PagePatch: Decodable {
-    let pageInstanceId: UInt32
-    let patch: ModelUpdate
-    private enum CodingKeys: String, CodingKey { case pageInstanceId }
-
-    init(from decoder: Decoder) throws {
-        // Rust flattens the patch fields into the page envelope.
-        pageInstanceId = try decoder.container(keyedBy: CodingKeys.self)
-            .decode(UInt32.self, forKey: .pageInstanceId)
-        patch = try ModelUpdate(from: decoder)
-    }
+    let history: History?
+    let mount: Mount?
+    let languageTag: String?
 }
 
 enum NavigationMode: String, Codable { case push, replace, traverse }
 
-struct RouteRequest: Decodable {
-    let requestId: UInt32
+struct History: Decodable {
     let path: String
     let mode: NavigationMode
 }
 
-struct RoutePage: Decodable {
+struct Mount: Decodable {
     enum State: String, Decodable { case page, notFound, forbidden }
     let state: State
-    let page: Snapshot?
+    let pageInstanceId: UInt32?
+    let surfaceId: String?
+    let pattern: String?
 }
 
-struct Snapshot: Decodable {
-    let sessionId: UInt32
-    let sequence: UInt32
-    let pageInstanceId: UInt32
-    let surfaceJson: String
-    let rustSeeded: Bool
-    let model: JSONValue
+struct SessionOrder {
+    let id: UInt32
+    private(set) var sequence: UInt32 = 0
+    private(set) var history: [String] = []
+    private(set) var stopped = false
+    enum Failure: Error { case invalidBatch }
+
+    mutating func accept(_ batch: SessionBatch, back: Bool) throws {
+        // Fail closed before history, rendering, or a platform write, even on duplicates.
+        guard !stopped else { throw Failure.invalidBatch }
+        stopped = true
+        guard id != 0, batch.sessionId == id, sequence < .max, batch.sequence == sequence + 1,
+              (batch.history == nil) == (batch.mount == nil) else { throw Failure.invalidBatch }
+        if back {
+            guard history.count > 1, batch.history != nil else { throw Failure.invalidBatch }
+            history.removeLast()
+        }
+        if let entry = batch.history {
+            guard entry.path.hasPrefix("/") else { throw Failure.invalidBatch }
+            switch entry.mode {
+            case .push: history.append(entry.path)
+            case .replace:
+                if !history.isEmpty { history.removeLast() }
+                history.append(entry.path)
+            case .traverse:
+                guard !history.isEmpty else { throw Failure.invalidBatch }
+                history[history.count - 1] = entry.path
+            }
+        }
+        sequence = batch.sequence
+        stopped = false
+    }
 }
 
 struct HostRequest: Decodable {
@@ -89,4 +102,3 @@ struct HostOutcome: Encodable {
     var value: String? = nil
     var code: Code? = nil
 }
-#endif

@@ -118,7 +118,7 @@ class GridView extends Component<GridProps, { wide: boolean }, FocusSnapshot> {
 }
 
 /** Register this entry in the built-in Tertium catalog. Row IDs are model strings, not component IDs. */
-export const dataGrid = createComponentImplementation({
+export default createComponentImplementation({
   name: 'DataGrid',
   schema: z.object({
     data: DataBindingSchema,

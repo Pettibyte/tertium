@@ -1,7 +1,8 @@
 /** Exercise the generated project outside the framework checkout. */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, firefox } from '@playwright/test';
@@ -29,7 +30,8 @@ async function serve(command, args, url, test) {
 async function inBrowser(engine, test) {
   const browser = await engine.launch();
   try {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     page.setDefaultTimeout(6000);
     page.on('pageerror', error => console.error(error));
     await test(page);
@@ -38,69 +40,10 @@ async function inBrowser(engine, test) {
 
 try {
   run(scratch, 'new', 'example');
-  const customCatalog = 'https://example.test/catalogs/external/v1.json';
-  await mkdir(join(app, 'controls'));
-  await writeFile(join(app, 'tertium.json'), JSON.stringify({
-    name: 'example', targets: ['web'], controls: [{ catalog: 'controls/catalog.json', components: {
-      AppButton: { implementations: { web: 'controls/external.tsx' }, bindings: { label: 'string' } },
-    } }],
-  }));
-  await writeFile(join(app, 'controls/catalog.json'), JSON.stringify({
-    $schema: 'https://json-schema.org/draft/2020-12/schema', $id: customCatalog,
-    catalogId: customCatalog, protocolVersion: '1.0', components: { AppButton: {
-      type: 'object', properties: { component: { const: 'AppButton' }, label: {
-        $ref: 'common_types.json#/$defs/DynamicString',
-      }, action: { $ref: 'common_types.json#/$defs/Action' } }, required: ['component', 'label', 'action'],
-    } }, $defs: { anyComponent: { $ref: '#/components/AppButton' }, anyFunction: { not: {} } },
-  }));
-  await writeFile(join(app, 'controls/name.ts'), 'export const componentName = "AppButton";\n');
-  await writeFile(join(app, 'controls/external.tsx'), `
-    import { createComponentImplementation } from '@a2ui/react';
-    import { dynamicString, ActionSchema } from '@a2ui/web_core/v1_0';
-    import { z } from 'zod';
-    import { componentName } from './name';
-    export default createComponentImplementation({
-      name: componentName, schema: z.object({ label: dynamicString(), action: ActionSchema }),
-    }, ({ props }) => <button type="button" onClick={() => void props.action()}>{props.label}</button>);
-  `);
+  // The same Rust package and screen exercise both generated hosts.
+  const extension = fileURLToPath(new URL('../../../tests/extend-starter.py', import.meta.url));
+  execFileSync('python3', [extension, app], {stdio: 'inherit'});
   const screen = JSON.parse(await readFile(screenPath, 'utf8'));
-  const { components, dataModel } = screen.createSurface;
-  components[0].children.push('business', 'personal', 'section', 'rows', 'submit_mode', 'app_button');
-  components.push({ id: 'app_button', component: 'AppButton', '@catalogId': customCatalog,
-    label: { '@path': '/external_label' },
-    action: { event: { name: 'external_check', context: { reference: { '@path': '/reference' } } } },
-  });
-  const button = (name, label) => [
-    { id: name, component: 'Button', child: `${name}_label`, action: { event: {name} } },
-    { id: `${name}_label`, component: 'Text', text: label },
-  ];
-  components.push(...button('business', 'Business'), ...button('personal', 'Personal'),
-    { id: 'section', component: 'VisibilityContainer', '@catalogId': 'https://tertium.dev/catalogs/tertium/v1/catalog.json', child: 'tax', visible: { '@path': '/business' } },
-    { id: 'tax', component: 'TextField', label: 'Tax ID', value: { '@path': '/tax' } },
-    { id: 'rows', component: 'List', children: { path: '/rows', componentId: 'row' } },
-    { id: 'row', component: 'Text', text: { '@path': 'label' } },
-    { id: 'submit_mode', component: 'Button', child: 'submit_mode_label', action: { event: {
-      name: 'submit_mode', context: { business: { '@path': '/business' }, tax: { '@path': '/tax' } },
-    } } },
-    { id: 'submit_mode_label', component: 'Text', text: 'Save mode' },
-  );
-  Object.assign(dataModel, { business: false, tax: '', external_label: 'Run external check', rows: [{ label: 'Bound list row' }] });
-  const controllerPath = join(app, 'app/index.t.rs');
-  const controller = (await readFile(controllerPath, 'utf8'))
-    .replace('struct Form {', 'struct Form { business: bool, tax: String, external_label: String, rows: Vec<Row>,')
-    .replace('struct ValidationForm;', '#[derive(tertium::PageModel)]\nstruct Row { label: String }\nstruct ValidationForm;')
-    .replace('impl ValidationForm {', `impl ValidationForm {
-        fn external_check(reference: String) -> Updates {
-            vec![("/status".into(), json!(format!("External check: {reference}")))]
-        }
-        fn business() -> Updates { vec![("/business".into(), json!(true))] }
-        fn personal() -> Updates { vec![("/business".into(), json!(false))] }
-        fn submit_mode(business: bool, tax: String) -> Updates {
-          let status = if !business { "Personal saved." } else if tax.is_empty() { "Enter a tax ID." } else { "Business saved." };
-          vec![("/status".into(), json!(status))]
-        }`);
-  await writeFile(screenPath, JSON.stringify(screen));
-  await writeFile(controllerPath, controller);
   run(app, 'check');
   run(app, 'build', 'web');
   const built = 'http://127.0.0.1:4373/';
@@ -115,8 +58,8 @@ try {
       await reference.press('C');
       await page.getByRole('button', {name: 'Check code'}).click();
       await page.getByText('Code accepted.').waitFor();
-      await page.getByRole('button', {name: 'Run external check'}).click();
-      await page.getByText('External check: ABC').waitFor();
+      await page.getByRole('button', {name: 'Rate'}).click();
+      await page.getByText('Rated 4').waitFor();
       await page.getByText('Bound list row').waitFor();
       await page.getByRole('button', {name: 'Business'}).click();
       const tax = page.getByRole('textbox', {name: 'Tax ID'});
@@ -139,6 +82,29 @@ try {
       await page.getByText('Business saved.').waitFor();
       assert.equal(await reference.inputValue(), 'ABC');
     });
+    // Deployment retains the previous asset set. An open tab keeps its original WASM.
+    await inBrowser(chromium, async oldTab => {
+      await oldTab.goto(built);
+      await oldTab.getByRole('textbox', {name: 'Reference code'}).fill('ABC');
+      const assets = join(app, 'dist/web/assets');
+      const oldAssets = join(scratch, 'previous');
+      await cp(assets, oldAssets, {recursive: true});
+      const original = JSON.stringify(screen);
+      await writeFile(screenPath, original.replace('Reference code', 'New reference'));
+      run(app, 'build', 'web');
+      const before = await readdir(oldAssets);
+      const after = await readdir(assets);
+      for (const extension of ['.wasm', '.js']) {
+        assert.ok(after.some(file => file.endsWith(extension) && !before.includes(file)));
+      }
+      await cp(oldAssets, assets, {recursive: true, force: false});
+      const newTab = await oldTab.context().newPage();
+      await newTab.goto(built + '?release=2');
+      await newTab.getByRole('textbox', {name: 'New reference'}).waitFor({timeout: 6000});
+      await oldTab.getByRole('button', {name: 'Check code'}).click();
+      await oldTab.getByText('Code accepted.').waitFor();
+      await writeFile(screenPath, original);
+    });
   });
   const dev = 'http://localhost:3000/';
   await serve(cli, ['dev', 'web'], dev, () => inBrowser(chromium, async page => {
@@ -147,7 +113,32 @@ try {
     const initialWasm = (await stat(wasm)).mtimeMs;
     await page.goto(dev);
     await page.getByRole('textbox', {name: 'Reference code'}).waitFor();
-    await page.getByRole('button', {name: 'Run external check'}).waitFor();
+    await page.getByRole('button', {name: 'Rate'}).waitFor();
+    // Exercise a separate session so the fatal case cannot stop the preview app.
+    const diagnostics = [];
+    page.on('console', message => {
+      if (message.text().startsWith('[Tertium]')) diagnostics.push([message.type(), message.text()]);
+    });
+    const result = await page.evaluate(async () => {
+      const {open_web_app_session} = await import('/pkg/app.js');
+      const session = open_web_app_session(() => {});
+      try {
+        const id = session.session_id();
+        const rejected = session.dispatch_event_json('private draft') === undefined;
+        const batch = session.dispatch_event_json(JSON.stringify({kind: 'startup', path: '/', foreground: true}));
+        session.close();
+        try { session.dispatch_event_json('private draft'); }
+        catch (error) { return {id, rejected, sequence: JSON.parse(batch).sequence, fatal: String(error)}; }
+        throw new Error('Closed session accepted input');
+      } finally { session.free(); }
+    });
+    assert.equal(result.rejected, true);
+    assert.equal(result.sequence, 1);
+    assert.equal(result.fatal, 'Tertium app session is closed');
+    assert.deepEqual(diagnostics, process.env.TERTIUM_SESSION_DIAGNOSTICS === '1' ? [
+      ['warning', `[Tertium] Session ${result.id}: rejected InvalidEvent`],
+      ['error', `[Tertium] Session ${result.id}: fatal Closed — session stopped`],
+    ] : []);
     const source = JSON.stringify(screen);
     await writeFile(screenPath, source.replace('Reference code', 'Updated label'));
     await page.getByRole('textbox', {name: 'Updated label'}).waitFor();
@@ -157,6 +148,13 @@ try {
     await writeFile(screenPath, source);
     await page.getByRole('textbox', {name: 'Reference code'}).waitFor();
     assert.equal((await stat(wasm)).mtimeMs, initialWasm);
+    // Unlike a label, changing the source ID requires new dispatch wiring.
+    const renamed = source.replaceAll('"submit"', '"confirm"').replace('Reference code', 'Rewired');
+    await writeFile(screenPath, renamed);
+    await page.getByRole('textbox', {name: 'Rewired'}).waitFor({timeout: 20000});
+    assert.notEqual((await stat(wasm)).mtimeMs, initialWasm);
+    await page.getByRole('button', {name: 'Check code'}).click();
+    await page.getByText('Enter at least three characters.').waitFor();
   }));
   console.log('Generated Web builds and preview passed');
 } finally {

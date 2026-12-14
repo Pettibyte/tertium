@@ -1,0 +1,9 @@
+[package]
+name = "rating-controls"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+tertium = { path = "../tertium" }
+tertium-controls = { path = "../tertium-controls" }

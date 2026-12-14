@@ -3,9 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "wasm:sample": "wasm-pack build --target web --no-pack --no-opt --out-name app ../../samples/validation-form -- --locked",
-    "dev": "npm run wasm:sample && vite",
-    "build": "npm run wasm:sample && tsc --noEmit && vite build",
+    "dev": "cd ../../samples/validation-form && cargo run --manifest-path ../../crates/tertium-cli/Cargo.toml --bin ttm -- dev web",
+    "build": "tsc --noEmit && cd ../../samples/validation-form && cargo run --manifest-path ../../crates/tertium-cli/Cargo.toml --bin ttm -- build web",
     "test": "npm run build && playwright test"
   },
   "dependencies": {

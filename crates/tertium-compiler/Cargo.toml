@@ -11,4 +11,6 @@ serde_json = "1"
 url = "2"
 
 [dev-dependencies]
+rating-controls = { path = "../rating-controls" }
 tempfile = "3"
+tertium-controls = { path = "../tertium-controls" }

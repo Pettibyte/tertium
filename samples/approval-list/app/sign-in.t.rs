@@ -1,11 +1,12 @@
 //! Public sign-in fixture. It does not contact a real identity service.
 
-use crate::{routes, verify_demo_code};
-use tertium::{ActionContext, PageAccess, json};
+use crate::routes;
+use tertium::{ActionContext, PageAccess};
 
 struct SignIn;
 
-#[derive(tertium::PageModel)]
+#[derive(Default, Clone, PartialEq, tertium::PageModel, tertium::serde::Serialize)]
+#[serde(crate = "tertium::serde")]
 struct Model {
     code: String,
     status: String,
@@ -13,11 +14,13 @@ struct Model {
 
 #[tertium::page(access = PageAccess::Public, sign_in = true, model = Model)]
 impl SignIn {
-    async fn submit(ctx: ActionContext<Model>, code: String) {
-        if verify_demo_code(&code).await {
+    /// Set the session flag before the router checks the requested destination again.
+    async fn submit(ctx: ActionContext<Model, crate::App>, code: String) {
+        if code.trim() == "demo" {
+            ctx.app_mut(|app| app.signed_in = true);
             ctx.resume_after_sign_in(routes::Approvals);
         } else {
-            ctx.patch("/status", json!("That code did not match. Try demo."));
+            ctx.update(|m| m.status = "That code did not match. Try demo.".into());
         }
     }
 }

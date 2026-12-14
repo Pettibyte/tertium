@@ -1,7 +1,5 @@
 //! English and German resources and formatting for the portfolio fixture.
 
-use std::cell::Cell;
-
 #[derive(Clone, Copy, Default)]
 pub(crate) enum Locale {
     #[default]
@@ -9,20 +7,8 @@ pub(crate) enum Locale {
     German,
 }
 
-thread_local! {
-    // One app session per WASM instance. A route change keeps the selected language.
-    static ACTIVE: Cell<Locale> = const { Cell::new(Locale::English) };
-}
-
 impl Locale {
-    pub(crate) fn active() -> Self {
-        ACTIVE.get()
-    }
-
-    pub(crate) fn activate(self) {
-        ACTIVE.set(self);
-    }
-
+    /// Use English when the picker returns an unknown tag.
     pub(crate) fn from_tag(tag: &str) -> Self {
         match tag {
             "de-DE" => Self::German,
@@ -30,10 +16,12 @@ impl Locale {
         }
     }
 
+    /// Supply the language tag for the renderer.
     pub(crate) fn tag(self) -> &'static str {
         self.text("en-US", "de-DE")
     }
 
+    /// Select the matching resource.
     pub(crate) fn text(self, english: &'static str, german: &'static str) -> &'static str {
         match self {
             Self::English => english,
@@ -55,6 +43,7 @@ impl Locale {
         output
     }
 
+    /// Format whole cents without rounding errors.
     pub(crate) fn usd(self, cents: u32) -> String {
         let whole = self.number(cents / 100);
         let fraction = cents % 100;
@@ -64,6 +53,7 @@ impl Locale {
         }
     }
 
+    /// Use the local order of month and day.
     pub(crate) fn date(self, year: u16, month: u8, day: u8) -> String {
         match self {
             Self::English => format!("{month:02}/{day:02}/{year}"),

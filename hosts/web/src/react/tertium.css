@@ -5,7 +5,6 @@
   --tertium-ink: CanvasText;
   --tertium-border: light-dark(#b1bac8, #566274);
   --tertium-panel: light-dark(#f5f7fb, #222932);
-  --tertium-plot: light-dark(#184b8d, #9dc8ff);
   --tertium-gap: 1rem;
   --tertium-target: max(44px, 2.75rem);
   --a2ui-font-size: calc(1rem * var(--tertium-text-scale, 1));
@@ -127,25 +126,6 @@
   gap: 0.5rem;
 }
 
-.tertium-web .tertium-performance-plot {
-  display: block;
-  inline-size: 100%;
-  max-block-size: 12rem;
-  background: var(--tertium-panel);
-  border-radius: 0.5rem;
-}
-
-.tertium-web .tertium-performance-plot__line {
-  fill: none;
-  stroke: var(--tertium-plot);
-  stroke-width: 3px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.tertium-web .tertium-performance-plot__point { fill: var(--tertium-plot); }
-
 @media (forced-colors: active) {
-  .tertium-web { --tertium-plot: CanvasText; --tertium-border: CanvasText; }
+  .tertium-web { --tertium-border: CanvasText; }
 }

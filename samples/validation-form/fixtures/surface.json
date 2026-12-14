@@ -1,0 +1,25 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "validation_form",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["reference", "submit", "status"] },
+      { "id": "reference", "component": "TextField", "label": "Reference code", "value": { "@path": "/reference" } },
+      {
+        "id": "submit",
+        "component": "Button",
+        "child": "submit_label",
+        "action": {
+          "event": {
+            "name": "check_reference",
+            "context": { "reference": { "@path": "/reference" } }
+          }
+        }
+      },
+      { "id": "submit_label", "component": "Text", "text": "Check code" },
+      { "id": "status", "component": "Text", "text": { "@path": "/status" }, "@accessibility": { "live": "polite" } }
+    ],
+    "dataModel": { "reference": "", "status": "" }
+  }
+}

@@ -2,6 +2,8 @@
 
 The [v1 design](Tertium-Design.md) defines scope and release criteria. The [user guides](user/) describe the intended developer experience. Their commands, file formats, and API names are drafts. This plan uses the [session boundary](Multi-Language.md#the-boundary-a-session-contract-not-a-shared-abi), not the proposal for multiple app languages.
 
+The [M1–M5 decisions](M1-M5-improvements.md#decision-record) supersede the original implementation. The first form used manual registration and a session version check. Milestone 3 tested snapshot recovery. Milestone 4 used a separate route acknowledgement. These are historical checkpoints, not v1 requirements.
+
 The milestones are in dependency order. Work that does not depend on a blocked renderer can proceed, but it does not establish support for that target. Each milestone has an exit check. Record results by target and keep unresolved compatibility gaps in the [renderer notes](Renderer-Candidates.md). See the [iOS status log](iOS-Status.md) for iOS test results and screenshots.
 
 ## Milestone 1: Shared validation form
@@ -18,34 +20,34 @@ The Tertium runtime is reusable Rust code. A **Tertium app session** is one inst
 | `hosts/web/` | Reusable React renderer adapter and WASM bindings. Android and iOS hosts are outside this milestone. |
 | `samples/validation-form/` | A real example app. Put the screen and plain Rust controller in `app/index.t.json` and `app/index.t.rs`. Keep the wire fixtures for tests. |
 
-The [example form](../samples/validation-form/app/index.t.json) is the same file that the offline checker and Web build use. The example entry point registers the app. The reusable renderer adapter does not know the app fields or actions. Milestone 2 replaces this registration with generated wiring. The CLI, compiler, page macros, and route conventions are outside this milestone.
+The offline renderer check uses the [original wire fixture](../samples/validation-form/fixtures/surface.json). The [example form](../samples/validation-form/app/index.t.json) now uses the same generated route and Rust model as the starter. The reusable renderer adapter does not know the app fields or actions. The CLI, compiler, page macros, and route conventions are outside this milestone.
 
 ### Work sequence
 
 1. Run the offline check against the [A2UI pin](../vendor/a2ui/README.md). Keep the Basic Catalog unchanged.
 2. Record the AndroidX parser failure in the [renderer notes](Renderer-Candidates.md). Continue on Web only. Do not translate the protocol or add a substitute screen.
-3. Add a versioned interface to open a Tertium app session, dispatch a typed action, and close it. Process actions in order. Return updates without callbacks into the host. The host adapter maps renderer events to the session interface and applies the returned updates. Keep focus, selection, and input mechanics in the host.
+3. Use one local interface to open a Tertium app session, dispatch a typed action, and close it. Process actions in order. Return updates without callbacks into the host. The host adapter maps renderer events to the session interface and applies the returned updates. Keep focus, selection, and input mechanics in the host.
 4. Implement the `check_reference` handler in the example controller. Reject a trimmed value shorter than three characters. Apply the [error update](../samples/validation-form/fixtures/validation-update.json) at `/status` only. For `ABC`, update `/status` to `Code accepted.` Add Rust tests for both outcomes and the patch path.
 5. Connect the React DOM adapter to the Tertium app session through WASM. Test the complete action and update in Chromium and Firefox.
 
 ### Tertium app session contract
 
-Keep the app session version separate from the A2UI wire version. Use a small interface with these operations. The names are internal, not a public SDK promise:
+Match the CLI, crates, host, and bridge at build time. Keep the A2UI wire pin. Do not negotiate an app session version. The names are internal, not a public SDK promise:
 
 | Operation | Contract |
 | --- | --- |
-| Open | Check the session version and return the app's bundled startup surface. Open a separate session for each host instance. |
-| Dispatch | Accept a named action with its source surface, source component, and resolved context. Decode the context to the app's Rust input type before calling its handler. Return model patches for the same surface. |
+| Open | Register the wake callback and open a separate session for each host instance. |
+| Dispatch | Accept one event, including startup or a named action. Check the source and decode typed arguments before calling an action handler. Return one ordered batch per accepted event. |
 | Close | Release the session. Reject later dispatches without changing renderer state. |
 
-Reject malformed input, unknown actions, and actions for a different surface without applying a patch. Keep the return type independent of the renderer and language bindings. The host adapter converts a model patch to a pinned A2UI `updateDataModel` message. Do not send keystrokes to Rust or keep a second copy of the draft there. Defer recovery snapshots and asynchronous requests to Milestone 3.
+Reject malformed input, unknown actions, and actions for a different surface without applying a patch. Rust constructs the pinned A2UI `updateDataModel` messages. Do not send keystrokes to Rust or keep a second copy of the draft there.
 
 ### Implementation checkpoints
 
 | Order | Deliverable | Check before proceeding |
 | --- | --- | --- |
 | 1 | Renderer intake | Run the schema check. Record the AndroidX version tested and whether it accepts the exact bundled message. Before starting Android bindings, also check rendering, binding, action emission, and model updates with the candidate. |
-| 2 | Rust runtime and sample | Register the example controller without putting its action name or fields in the runtime. Add workspace tests for invalid and valid input, version mismatch, invalid context, and dispatch after close. Check that the only successful dispatch patch targets `/status`. |
+| 2 | Rust runtime and sample | Register the example controller without putting its action name or fields in the runtime. Add workspace tests for invalid and valid input, invalid context, and dispatch after close. Check that the only successful dispatch patch targets `/status`. |
 | 3 | Web host and runnable example | Bundle the original A2UI bytes and compile the sample Rust core to WASM. Add a repeatable build and run command for port `3000`. Test the full flow in a browser. |
 
 ### Exit check
@@ -74,20 +76,20 @@ The generated starter runs from a separate app directory and references the loca
 | Project discovery | `ttm new <name>` creates a Web starter. The compiler reads `tertium.json` and finds paired `.t.json` and `.t.rs` files under `app/`. It rejects invalid manifests and unpaired files. |
 | Routes and page contracts | The CLI generates Rust modules and route metadata from file paths. Discovery handles `index`, URL-neutral groups, literal precedence, and required path parameters. It rejects equivalent route patterns. Rust declarations define page access, model types, and action inputs. |
 | Compiler checks | `ttm check` validates against pinned local schemas without a platform build. It checks component references, supported controls, binding types, action arguments, `ChildList` scopes, and `VisibilityContainer` properties. |
-| Generated Web project | `ttm build web` generates registration, typed dispatch, and the WASM entry point. It builds static files under `dist/web/`. The Milestone 1 example remains a separate host regression test. |
+| Generated Web project | `ttm build web` generates registration, typed dispatch, and the WASM entry point. It builds static files under `dist/web/`. The Milestone 1 example uses the same generated path. |
 | Web preview | `ttm dev web` serves on port `3000`. Valid screen edits refresh without a WASM rebuild if registration stays the same. Invalid edits show a diagnostic and leave the last valid screen available. Rust changes trigger a new contract check and WASM build. |
 
 ### Compiler and host boundary
 
 Use a small explicit Rust declaration for page metadata. Limit `#[tertium::page]` and the `PageModel` derive to the form and list fixtures. Do not infer contracts from method bodies. Derive the compiler contract from the same Rust declarations that the runtime uses. Generate typed calls and use Cargo to check them. Generate route metadata and constructors now. Leave route transitions to Milestone 4.
 
-Generate the WASM entry point and Vite project path for new apps. Use the same generated registration for `check`, `build`, and `dev`. In preview, let a checked screen edit replace the startup screen, not the compiled action handlers. If an edit changes the Rust contract, require a Rust rebuild. This milestone does not promise to preserve drafts across a preview reload.
+Generate the WASM entry point and Vite project path for new apps. Use one Cargo helper for `check`, `build`, and `dev`. Match contracts by route pattern. Keep `pages.rs` separate from target-only `registry.rs`. In preview, let a checked screen edit replace the startup screen, not the compiled action handlers. If an edit changes the Rust contract, require a Rust rebuild. This milestone does not promise to preserve drafts across a preview reload.
 
 Report errors with the source file and relevant route, component, binding path, or action. Include the target for unsupported controls. Treat schema validity and renderer support as separate checks. Keep the Basic Catalog unchanged and keep renderer versions separate from the schema pin. Limit preview overrides to development builds. Release builds bundle checked screens and do not load new screen definitions at runtime.
 
 ### Conditional sections
 
-The feasibility check passed in Chromium and Firefox. `VisibilityContainer` uses a `visible` Boolean binding and a `child` component reference. The [Tertium catalog](../catalogs/tertium/v1/catalog.json) defines this contract. A screen selects it with `@catalogId` alongside the unchanged Basic Catalog.
+The feasibility check passed in Chromium and Firefox. `VisibilityContainer` uses a `visible` Boolean binding and a `child` component reference. The [catalog fixture](../catalogs/tertium/v1/catalog.json) records the wire format for the framework controls. The [Rust package](../crates/tertium-controls/src/lib.rs) now defines this contract. A screen selects it with `@catalogId` alongside the unchanged Basic Catalog.
 
 The [React implementation](../hosts/web/src/react/visibility.tsx) registers the control with the A2UI React renderer. It uses React hooks and is not an implementation for Lit or Angular. Those renderers can share the catalog definition but need a compatible control implementation.
 
@@ -98,9 +100,9 @@ The browser tests changed `visible` with `updateDataModel` on the existing surfa
 - **Web build passed.** The generated app ran from outside the checkout in Chromium and Firefox without host edits. The browser tests covered generated form dispatch, a bound `ChildList`, and validation for the selected mode.
 - **Compiler checks passed.** Rust tests cover missing sources and access declarations, duplicate routes, invalid bindings and action payloads, unsupported controls, and invalid visibility bindings or child references.
 - **Web preview passed.** A label edit refreshed preview without a WASM rebuild. An invalid binding kept the last valid screen and showed the source error. The preview recovered after the next valid edit.
-- **Native follow-up remains open.** Build the same starter on Android and iOS after their host gates clear. Run the form, conditional section, and list checks without app-specific host edits.
+- **Native follow-up.** The iOS Simulator passed the form, conditional section, and list checks without app-specific host edits. Repeat these checks when Android accepts the pinned protocol.
 
-Runtime navigation, protected-route handling, asynchronous page loads, general custom-control support, and the HTTP server stay in later milestones. `VisibilityContainer` is the only custom control in this milestone. Do not add a screen macro or fragment syntax.
+Runtime navigation, protected-route handling, asynchronous page loads, and general custom-control support stay in later milestones. `VisibilityContainer` is the only custom control in this milestone. Do not add a screen macro or fragment syntax.
 
 ## Milestone 3: Page state, asynchronous work, and storage
 
@@ -112,37 +114,35 @@ The first checkpoint is Web in Chromium and Firefox. One generated app opens a p
 
 Native verification stays open. AndroidX rejected the pinned A2UI 1.0 wire protocol. See the [iOS status log](iOS-Status.md) for the SwiftUI checks. The Web checkpoint does not change the [v1 release criteria](Tertium-Design.md#release-acceptance-criteria).
 
-### 1. Session contract and recovery
+### 1. Session ordering and fatal faults
 
-**Code and dependencies.** Extend `crates/tertium-session/src/lib.rs`, then `hosts/web/bridge/src/lib.rs` and `hosts/web/src/react/host.tsx`. Start from the Milestone 2 typed dispatch and keep the renderer independent of WASM bindings. Keep the session version separate from A2UI 1.0. Reject version mismatches before opening the surface. Storage is the only host capability in this checkpoint. It does not need a negotiation framework.
+**Code and dependencies.** Extend `crates/tertium-session/src/lib.rs`, then `hosts/web/bridge/src/lib.rs` and `hosts/web/src/react/host.tsx`. Start from the Milestone 2 typed dispatch and keep the renderer independent of WASM bindings. Reject mixed releases before packaging. Storage is the only host capability in this checkpoint. It does not need a negotiation framework.
 
-One queue per session orders actions, lifecycle events, and request results. The runtime returns batches without synchronous callbacks into the host. A batch contains a session ID, a sequence number, page-scoped patches, and typed requests. Request IDs correlate results with pending requests. The wire format specifies tags, missing versus null fields, and lossless ID and sequence encodings. The checkpoint uses fixed queue limits and one timeout policy with typed errors.
+One owner thread per session orders actions, lifecycle events, wakes, and results. Each accepted event returns one batch with a session ID, sequence number, A2UI messages, and typed requests. A stale result returns an empty batch. Rejected input consumes no sequence number.
 
-The host applies each contiguous batch as one UI transaction. It then hands all requests to the adapter before it advances the sequence watermark. Handoff does not wait for results or dispatch them back into Rust. An adapter start error becomes a queued result. The host ignores batches at or below the watermark. If the host cannot finish a handoff, it closes the session instead of retrying that batch.
+The host checks the session ID and next sequence before any effects. It applies messages in one UI transaction, starts requests once, and queues results without recursive dispatch.
 
-On a gap, the host pauses dispatch and takes a state-only snapshot with the current page ID, app-owned model values, and sequence. It applies those values in place, without overwriting live drafts or remounting surviving controls. The runtime interrupts pending requests with a batch sequence above the watermark and at or below the snapshot sequence. The host did not hand off those requests. Requests already handed off can finish. The host advances the watermark to the snapshot sequence and resumes dispatch without replaying requests.
+On a gap, duplicate batch, or bridge, history, or renderer failure, disable actions, cancel work, and close the session. Do not restore a snapshot or replay effects. Offer an explicit restart. Warn that restart discards unsaved changes and a prior write might have succeeded. Normal validation and storage errors keep the session and draft.
 
-A snapshot never runs `load` or repeats an action. This prevents repeat starts in the live session. It does not guarantee exactly-once external operations or retry a write with an unknown outcome.
-
-**Tests.** Rust tests cover version rejection, batch order, snapshot state, and interrupted, duplicate, and wrong-type results. A browser test injects a gap and a duplicate through the Web adapter. It checks that a started request finishes once, a skipped request never starts, and recovery keeps the focused field and draft.
+**Tests.** Reject mixed builds. Test stale, duplicate, and wrong-type results. Inject a duplicate batch, a gap before a write, and a history failure. Check that no write repeats and dispatch stops after a fatal fault.
 
 ### 2. Page instances and async handlers
 
-**Code and dependencies.** Build on step 1 in `tertium-session`, the `tertium` API, `tertium-macros`, `tertium-compiler/src/screen.rs`, and `tertium-cli/src/generate.rs`. Today the macro accepts synchronous `Updates`, and `PageModel` supplies a descriptor only. Generated Web wiring opens the index and registers handlers. Extend it to create a page instance and register its load hook. Keep existing synchronous actions and JSON-seeded forms working.
+**Code and dependencies.** Build on step 1 in `tertium-session`, the `tertium` API, `tertium-macros`, `tertium-compiler/src/screen.rs`, and `tertium-cli/src/generate.rs`. Generate one factory per route for synchronous and async actions and optional hooks. Each session owns one app. Each page owns its typed model and private state.
 
-Each app session has its own ID. Each page open allocates a new instance ID, even for the same route and A2UI surface ID. For a Rust-seeded page, generate the initial model from `Default` and `Serialize`. Check that its serialized shape matches the compiler descriptor. Reject competing JSON seed data for that page. Keep generated registration and the checked preview screen compatible. Release builds still use bundled screens.
+Each app session has its own ID. Each page open allocates a new instance ID, even for the same route and A2UI surface ID. Initialize each model once with `Default`. Reject `createSurface.dataModel` in app screens. Keep generated registration and the checked preview screen compatible. Release builds still use bundled screens.
 
-Rust runs `load` once after the page model and initial snapshot exist. The runtime starts the hook after the host attaches the initial view for that instance. Async actions and `load` use a typed page-scoped context. The context publishes explicit field updates without lending mutable model state across an `await`. The runtime accepts other events while a future waits. This checkpoint does not add a general task scheduler. The compiler keeps context and hook parameters out of the A2UI action payload.
+Rust runs `load` once after the first attachment. Handlers read typed fields with `ctx.read` and assign fields inside `ctx.update`. Only changed fields cross the bridge after mount. No borrow crosses an `await`. A waker schedules a deferred turn on the owner thread. Test completion without user input and late wakes after close. The compiler keeps context and hook parameters out of the A2UI action payload.
 
 On page or session close, the runtime invalidates its identity before it cancels tasks and asks adapters to abort pending work where possible. It accepts a result only for a live session, the intended live page, and a pending request with the matching result type. The first valid terminal result consumes the request. Late task updates get the same page identity check. Cancellation cannot undo work that an adapter or server already completed.
 
-**Tests.** Rust tests drive a pending load, dispatch another action, and close and reopen the same startup page before the old load completes. Check fresh IDs, one load per instance, and no old patches. Add compiler tests for bad hook signatures, seed conflicts, and wrong action arguments. In the browser, use a test-only close and reopen of the startup page, not a router.
+**Tests.** Rust tests drive a pending load, dispatch another action, and close and reopen the same startup page before the old load completes. Check fresh IDs, one load per instance, and no old patches. Add compiler tests for bad hook signatures, seed conflicts, and wrong action arguments. In the browser, navigate away and back through real routes.
 
 ### 3. Shared approval list
 
 **Code and dependencies.** After step 2, add one shared A2UI screen and Rust controller as a generated-build sample. Reuse the compiler's `ChildList` checks and the generated-app browser harness in `hosts/web/tests/generated-app.mjs`. Keep the Basic Catalog unchanged.
 
-An app-owned test service controls when the list completes and what it returns. The same sample exercises async Rust handlers, WASM, and React without a network dependency. Step 5 exercises the host-request path with storage. A reusable HTTP capability is outside this checkpoint and does not block routing or the optional HTTP server.
+An app-owned test service controls when the list completes and what it returns. The same sample exercises async Rust handlers, WASM, and React without a network dependency. Step 5 exercises the host-request path with storage. A reusable HTTP capability is outside this checkpoint and does not block routing.
 
 The list shows loading, populated, empty, and retry states. Allow one list request per page at a time, but keep the filter editable. Each request uses the filter captured at its start. Its completion patches only `/rows` and `/status`. The host keeps input, focus, and selection outside that update.
 
@@ -150,9 +150,9 @@ The list shows loading, populated, empty, and retry states. Allow one list reque
 
 ### 4. Foreground return and view recreation
 
-**Code and dependencies.** Build on steps 1 and 2 in `host.tsx` and the bootstrap in `tertium-cli/src/generate.rs`. Split view detach from session close and WASM `free()`. Keep the session and renderer model alive outside the React view. Use initial `document.visibilityState` and deduplicated `visibilitychange` transitions. Keep lifecycle events internal for this first checkpoint.
+**Code and dependencies.** Build on steps 1 and 2 in `host.tsx` and the bootstrap in `tertium-cli/src/generate.rs`. Split view detach from session close and WASM `free()`. Keep the session and renderer model alive outside the React view. Use initial `document.visibilityState` and deduplicated `visibilitychange` transitions. Startup sets the baseline without a callback.
 
-**Required follow-up before Milestone 3 closes:** Expose foreground and background transitions to app code. Test one callback per actual transition and two independent sessions. Test a refresh on return without a second `load`, a repeated submission, or loss of a live draft. Test view recreation separately from process restart. Do not depend on a final callback. See [proposal 4.5](M1-M5-improvements.md#45-application-lifecycle).
+**Required before Milestone 3 closes:** Check the typed app lifecycle hook and the attached page’s optional `foreground` hook. The app hook runs first. Test one callback per actual transition and two independent sessions. Test a refresh on return without a second `load`, a repeated submission, or loss of a live draft. Test view recreation separately from process restart. Do not depend on a final callback. See [lifecycle checks](M1-M5-improvements.md#45-application-lifecycle).
 
 Foreground return keeps the current page and draft. It does not rerun `load`, repeat an action, or cancel all pending requests. A recreated view attaches to the same page and renderer model. There is no separate draft store or focus restoration after remount.
 
@@ -172,9 +172,9 @@ The list example explicitly saves one filter preference and shows it after reloa
 
 ### Exit checks
 
-**Web checkpoint.** Run the Rust and compiler tests and the generated app in Chromium and Firefox. Record the results for recovery without repeat effects, stale-result rejection, async list states, input preservation, lifecycle, and storage. Keep the generated form and preview tests as regressions.
+**Web checkpoint.** Run the Rust and compiler tests and the generated app in Chromium and Firefox. Record the results for fatal faults without repeat effects, stale-result rejection, async list states, input preservation, lifecycle, and storage. Keep the generated form and preview tests as regressions.
 
-**Native verification remains open.** After the renderer gates clear, run the same shared example on Android and iOS without app-specific host edits. Check list rendering, lifecycle and view recreation, late results, and storage read, write, delete, restart, and failure. Record the evidence by target.
+**Native verification.** The iOS Simulator passed the list, foreground, storage, and missing-batch checks. Check view recreation, selection during updates, and late or duplicate results on iOS. Run the full suite when Android accepts the pinned protocol.
 
 ## Milestone 4: App shell, access checks, and links
 
@@ -210,11 +210,11 @@ Put one matcher and URL formatter in Rust, backed by the generated route table. 
 
 **Code and dependencies.** Use step 2 in `generate.rs`, `tertium-session/src/lib.rs` and `src/page.rs`, `hosts/web/bridge/src/lib.rs`, and `hosts/web/src/react/host.tsx`. Generate one checked page factory per route instead of wiring only `/`. Bundle the screens, seeds, actions, and load hooks. Keep `ttm check` independent of the Web build.
 
-Extend the versioned session contract for route requests and commit reports. Use the existing ordered queue. Rust resolves the requested destination before the host commits it. The Web shell uses browser history for push, replace, and Back or Forward. Rust holds the active route and page instance, not a second stack. The host reports each accepted commit once. The session rejects a commit for a superseded request. A commit report does not start another route request. On Back or Forward, check the candidate before mounting its surface. Use a shell not-found state for unknown local URLs. Do not silently open `/`.
+Use the existing queue for navigation. Rust checks access, invalidates old work, and commits the destination in one step. One batch carries the history operation and mount state: page, forbidden, or not found. The host applies push, replace, or traversal once without an acknowledgement. Back and Forward check access without adding a history entry. Rust keeps no second stack. Never substitute `/` for an unknown URL.
 
-Reuse page invalidation from Milestone 3. Close the old page before canceling its requests. Open a fresh instance for each committed page and run `load` after attachment. Keep the shell mounted across page changes. Do not preserve drafts across route changes. Keep same-page recovery and view recreation unchanged. If a sequence gap interrupts a route commit, close the session rather than replay a history change.
+Reuse page invalidation from Milestone 3. Close the old page before canceling its requests. Open a fresh instance for each committed page and run `load` after attachment. Keep the shell mounted across page changes. Do not preserve drafts across route changes. Keep live state across view recreation. If history fails after commit, stop the session without replay.
 
-**Rust checks.** Extend `tertium-session/tests/page_session.rs`. Check route parameters at `load`, fresh page IDs, one load after attachment, and rejection of late actions, navigation requests, and results from the old page. Check that recovery does not reissue navigation.
+**Rust checks.** Extend `tertium-session/tests/page_session.rs`. Check route parameters at `load`, fresh page IDs, one load after attachment, and rejection of late actions, navigation requests, and results from the old page. Check that each route change produces one history operation.
 
 **Browser checks.** Open a detail page from an A2UI action. Check the URL and displayed ID. Navigate with the drawer, Back, and Forward. Check replacement without an extra history entry. Open the drawer with a keyboard, dismiss it, and check focus return. After a route change, check that focus goes to the new page and cannot reach the old page.
 
@@ -258,7 +258,7 @@ Generate the Android intent filter and `assetlinks.json`. Generate the Apple Ass
 
 ### Exit checks and simplicity review
 
-**Web checkpoint.** Run the Rust workspace tests and the generated flow in Chromium and Firefox. Record the results for typed navigation, access, startup precedence, direct links, history, and preview. Keep the Milestone 3 lifecycle, storage, and recovery tests as regressions. Record a manual screen-reader check for the drawer and route changes separately from DOM assertions.
+**Web checkpoint.** Run the Rust workspace tests and the generated flow in Chromium and Firefox. Record the results for typed navigation, access, startup precedence, direct links, history, and preview. Keep the Milestone 3 lifecycle, storage, and fatal fault tests as regressions. Record a manual screen-reader check for the drawer and route changes separately from DOM assertions.
 
 **Native follow-up remains open.** Record generation and signed-device results by target when the renderer gates clear. Do not count the Web checkpoint as native support.
 
@@ -266,7 +266,7 @@ Generate the Android intent filter and `assetlinks.json`. Generate the Apple Ass
 
 ## Milestone 5: Catalog extensions, themes, and localization
 
-Source guides: [Layout](user/layout.md), [Custom controls](user/custom-controls.md), [Themes](user/themes.md), and [Pages](user/pages.md). The guides are drafts. This plan uses explicit control mappings and inline theme configuration in `tertium.json`.
+Source guides: [Layout](user/layout.md), [Custom controls](user/custom-controls.md), [Themes](user/themes.md), and [Pages](user/pages.md). The guides are drafts. Rust packages declare controls. `tertium.json` supplies the theme.
 
 ### Scope and target gates
 
@@ -278,19 +278,19 @@ Android remains blocked at the A2UI parser. See the [iOS status log](iOS-Status.
 
 **Code and dependencies.** Start from the Milestone 4 `check`, `build`, and `dev` paths in `crates/tertium-cli/src/main.rs` and `generate.rs`. Extend `crates/tertium-compiler/src/project.rs`, `schema.rs`, and `screen.rs`. Extend `crates/tertium-cli/templates/web/app.ts.j2` and `hosts/web/src/react/host.tsx`. Use `visibility.tsx` as the first catalog implementation to register through the new path.
 
-List app control packages in `tertium.json`. Each entry points to one local A2UI catalog and maps component names to implementation entry points for each selected renderer. Resolve catalog references locally and use the existing `catalogId` and `@catalogId` rules. Use one explicit mapping per component and renderer, not discovery by filename. Generate imports and registration against the pinned renderer. Leave the upstream Basic Catalog registration intact.
+Read the pinned Basic Catalog directly. Collect explicit Rust catalog exports through the page contract helper. Each `#[derive(Control)]` declaration defines properties, binding types, event payloads, and renderer entries. Generate custom A2UI catalogs and target registration. Resolve references locally and retain the `catalogId` and `@catalogId` rules.
 
 Replace the hard-coded support list in `screen.rs` with a manifest for each pinned renderer version. Key support by catalog ID and component name. A registered upstream control is not necessarily in the checked subset. Publish that subset by target and mark unverified targets as such. Report the screen, component, and target for missing or unsupported implementations.
 
-Keep schema checks, support checks, and Rust type checks separate. For app controls, reuse the page descriptor format to declare the expected types of bound properties in the manifest. Reuse the existing named action contract for actions. Do not infer Rust binding types from arbitrary JSON Schema. Use one checked action-source list for both validation and generated dispatch. A catalog or implementation edit can require a preview restart. Screen-only changes retain the existing preview rules.
+Keep schema checks, support checks, and Rust type checks separate. Walk schema references, properties, and arrays without control-name branches. Use Rust descriptors for binding targets and event payloads that the schema cannot express. Do not duplicate types in the manifest. Use one checked action-source list for both validation and generated dispatch. A catalog or implementation edit can require a preview restart. Screen-only changes retain the existing preview rules.
 
 **Rust checks.** Extend `crates/tertium-compiler/tests/discovery.rs`, `screens.rs`, and `crates/tertium-cli/tests/starter.rs`. Check local package resolution, duplicate registrations, and catalog IDs that use the same component name. Reject missing implementations, unknown registrations, wrong binding types, and wrong action arguments. Check generated imports for an app outside the checkout without building WASM.
 
-**Browser checks.** Extend the generated build harness in `hosts/web/tests/generated-app.mjs`. Compare the supported manifest entries with the actual catalog registrations from the pinned renderer. Build an external app with one small app-owned control and no generated project edits. Prove that the control resolves a binding, dispatches to the intended Rust action, and shows the returned patch. Keep the `VisibilityContainer` tests as regressions.
+**Browser checks.** Extend the generated build harness in `hosts/web/tests/generated-app.mjs`. Compare the supported manifest entries with the actual catalog registrations from the pinned renderer. Build an external app with the `Rating` package and no generated project edits. Prove that the control resolves a binding, dispatches to the intended Rust action, and shows the returned patch. Keep the `VisibilityContainer` tests as regressions.
 
 ### 2. Add the built-in `DataGrid`
 
-**Code and dependencies.** Use step 1 to extend `catalogs/tertium/v1/catalog.json` and add a React implementation beside `visibility.tsx`. Extend `screen.rs` and `generate.rs` to validate and register the grid's named actions. Reuse the Milestone 4 typed route API for the sample's open-record action.
+**Code and dependencies.** Declare the grid model and row event in `crates/tertium-controls/`. Register the React implementation beside `visibility.tsx` through the same package. Use generic named action checks. Reuse the Milestone 4 typed route API for the sample's open-record action.
 
 Bind one typed grid model with ordered fields, summary flags, and rows with stable IDs and display values. Declare an ordered list of named actions and their labels once on the grid. Each row offers those actions in the same order. Give each button a name that identifies both the action and the record. Each action sends the row ID with the grid's source component ID. Rust chooses what the action does. The grid does not load records or choose routes.
 
@@ -302,7 +302,7 @@ Use a semantic table at wide widths and summary cards at narrow widths. Choose t
 
 ### 3. Add a read-only performance plot
 
-**Code and dependencies.** Use step 1 to add a Tertium catalog entry, compiler binding check, and plot implementation beside the other React controls. Extend the sample controller with the existing `PageModel` and `ActionContext::update` API. This step does not depend on the grid.
+**Code and dependencies.** Declare the typed plot binding in the [portfolio catalog](../samples/portfolio/src/controls.rs). Keep its React and SwiftUI implementations in the sample, not in Tertium. Extend the sample controller with the existing `PageModel` and `ActionContext::update` API. This step does not depend on the grid.
 
 Bind a typed series to a static line plot. Use standard A2UI controls for date-range selection. Use `Text` for the summary and a `ChildList` for the accessible data view. Derive all three views from the same selected data in Rust and publish one update batch. Keep the plot out of keyboard traversal and the screen-reader reading order because the data view supplies the same information. Do not add point selection, pan, or zoom.
 
@@ -322,7 +322,7 @@ Add one optional `theme` object with system, light, or dark mode. Accept an opti
 
 ### 5. Localize labels, messages, and values in Rust
 
-**Code and dependencies.** Extend the sample controllers with shared Rust translation resources and a locale-aware formatter. Reuse `PageModel`, `ActionContext::update` in `crates/tertium/src/context.rs`, and the patch path in `hosts/web/src/react/host.tsx`. The form can start independently. Apply the same resources to the grid and plot data view from steps 2 and 3.
+**Code and dependencies.** Extend the sample controllers with shared Rust translation resources and a locale-aware formatter. Reuse `PageModel`, `ActionContext::update` in `crates/tertium/src/context.rs`, and the batch’s optional `languageTag`. The form can start independently. Apply the same resources to the grid and plot data view from steps 2 and 3.
 
 Keep the active locale in app Rust. Use a standard language picker and an explicit action. Keep validation codes separate from their display strings. On a locale change, update bound labels, the current error, and formatted values without writing to draft fields. Format dates, numbers, and currency from the same raw values for both locales. Use the same resources and formatter across targets. Do not introduce resource-file discovery, translation syntax in A2UI, or a locale event in the session contract.
 
@@ -344,7 +344,7 @@ Keep the active locale in app Rust. Use a standard language picker and an explic
 
 **All-target exit.** Record results against each pinned renderer. All three targets must register the same required controls without generated project edits. Complete the same tasks at wide and narrow widths. Check focus, reading order, error announcements, two left-to-right locales, long labels, large text, and light and dark modes. Leave a failing target open.
 
-**For human review.** Multiple grid actions add compiler wiring and focus tracking. Keep one action list for every row and one fixed row ID payload. The manifest adds a second description of bound properties. Limit it to the existing Rust descriptor format. Do not build a general action or schema plug-in system. Keep the plot separate from its text and data view. Use app-owned locale state and existing patches instead of a translation engine in the host.
+**For human review.** Multiple grid actions add compiler wiring and focus tracking. Keep one action list for every row and one fixed row ID payload. Keep binding and event types in the Rust package only. Do not build a general action or schema plug-in system. Keep the plot separate from its text and data view. Use app-owned locale state and existing patches instead of a translation engine in the host.
 
 ## Milestone 6: Reference apps and portability
 
@@ -357,7 +357,7 @@ Keep the active locale in app Rust. Use a standard language picker and an explic
 
 ## Milestone 7: Optional HTTP server
 
-Source guides: [HTTP server](user/http-server.md) and [Return JSON from a route](user/json-api.md). This work can proceed after milestone 2. It does not require a renderer or a running client.
+**Deferred beyond v1.** The original proposal and exit check below are historical. Neither the server nor endpoint integration blocks Milestone 8. Source drafts: [HTTP server](user/http-server.md) and [Return JSON from a route](user/json-api.md).
 
 1. Discover Rust handlers in `api/` and map them under `/api` by default. Support an explicit absolute path override. Reject duplicate method and path pairs. Serialize typed JSON responses.
 2. Build an opt-in native executable with no renderer or WASM dependency. Keep server handlers and their private dependencies out of all client builds. Allow the server and clients to share data types without sharing secrets or device storage.
@@ -368,9 +368,16 @@ Source guides: [HTTP server](user/http-server.md) and [Return JSON from a route]
 ## Milestone 8: Packaging and v1 release
 
 1. Run clean builds from a fresh checkout with pinned toolchains and resolved dependencies. Check the devcontainer build and KVM emulator lane. Use macOS with Xcode for iOS build and signing.
-2. Deploy the Web bundle with WASM MIME handling and route fallback. Exclude assets and API paths from that fallback. Install signed Android and iOS builds on devices. Test live HTTPS links and app-owned sign-in against the signed builds.
+2. Publish matching, immutable JS and WASM assets before switching HTML. Keep old assets available to open tabs. Test a stale tab, WASM MIME handling, and route fallback. Exclude assets and API paths from that fallback. Install signed Android and iOS builds on devices. Test live HTTPS links and app-owned sign-in against the signed builds.
 3. Test the developer guides from a fresh checkout or a generated app, as applicable. Update the draft commands and API examples to match the release. Publish the target and catalog support matrix, known limitations, and deployment instructions.
 4. Review the [v1 release criteria](Tertium-Design.md#release-acceptance-criteria) against evidence from every target. Keep test results with the tested revision and renderer versions.
+
+### iOS bridge hardening
+
+- Document owner-thread access, exclusive dispatch, and the ban on reentry in `hosts/ios/bridge/tertium_ios.h`. Specify pointer lifetimes and the rules for callbacks after close.
+- Run the bridge stress tests and Swift teardown tests under Address Sanitizer. Run Thread Sanitizer separately on supported targets. Include late wakes during teardown. Record toolchain and target coverage.
+- Choose and document a panic policy for each build profile. Test it in a separate process. Never unwind across the C boundary or resume a session after a panic.
+- Retain the current opaque handle unless testing exposes an ownership problem. If that happens, evaluate a Rust handle registry before adding a binding generator.
 
 ### Release gate: 100,000 records
 

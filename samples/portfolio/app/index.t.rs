@@ -2,12 +2,13 @@
 
 use crate::{
     locale::Locale,
-    portfolio::{self, Grid, HOLDINGS, Performance, Range},
+    portfolio::{self, HOLDINGS, Performance, Range},
     routes,
 };
-use tertium::{ActionContext, PageAccess, Updates, json};
+use tertium::{ActionContext, PageAccess};
+use tertium_controls::Grid;
 
-#[derive(tertium::PageModel, tertium::serde::Serialize)]
+#[derive(Clone, PartialEq, tertium::PageModel, tertium::serde::Serialize)]
 #[serde(crate = "tertium::serde")]
 struct Labels {
     title: String,
@@ -24,6 +25,7 @@ struct Labels {
     remove: String,
 }
 
+/// Keep the grid actions and page controls in the same language.
 fn labels(locale: Locale) -> Labels {
     let tr = |en, de| locale.text(en, de).into();
     Labels {
@@ -45,30 +47,16 @@ fn labels(locale: Locale) -> Labels {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Default, Clone, Copy)]
 enum Validation {
+    #[default]
     Unchecked,
     TooShort,
     Accepted,
 }
 
 impl Validation {
-    fn from_code(code: &str) -> Self {
-        match code {
-            "too_short" => Self::TooShort,
-            "accepted" => Self::Accepted,
-            _ => Self::Unchecked,
-        }
-    }
-
-    fn code(self) -> &'static str {
-        match self {
-            Self::Unchecked => "",
-            Self::TooShort => "too_short",
-            Self::Accepted => "accepted",
-        }
-    }
-
+    /// Translate the last validation result without submitting the draft again.
     fn message(self, locale: Locale) -> &'static str {
         match self {
             Self::Unchecked => "",
@@ -84,46 +72,56 @@ impl Validation {
     }
 }
 
-#[derive(tertium::PageModel, tertium::serde::Serialize)]
+#[derive(Default)]
+struct Local {
+    hidden: Vec<String>,
+    range: Range,
+    validation: Validation,
+}
+
+#[derive(Clone, PartialEq, tertium::PageModel, tertium::serde::Serialize)]
 #[serde(crate = "tertium::serde")]
-#[allow(non_snake_case)] // The Web host reads this committed model path for pronunciation.
 struct Model {
-    languageTag: String,
     language: Vec<String>,
     labels: Labels,
     grid: Grid,
-    hidden: Vec<String>,
-    range: String,
     performance: Performance,
     note: String,
-    validation_code: String,
     validation_message: String,
 }
 
 impl Default for Model {
+    /// Seed the first view in the default language.
     fn default() -> Self {
-        let locale = Locale::active();
-        let range = Range::January;
+        let locale = Locale::default();
         Self {
-            languageTag: locale.tag().into(),
             language: vec![locale.tag().into()],
             labels: labels(locale),
             grid: portfolio::grid(locale, &[]),
-            hidden: Vec::new(),
-            range: range.id().into(),
-            performance: portfolio::performance(locale, range),
+            performance: portfolio::performance(locale, Range::default()),
             note: String::new(),
-            validation_code: String::new(),
             validation_message: String::new(),
         }
     }
 }
 
+type Ctx = ActionContext<Model, crate::App, Local>;
 struct Portfolio;
 
-#[tertium::page(access = PageAccess::Public, model = Model, seed = rust)]
+#[tertium::page(access = PageAccess::Public, model = Model, local = Local)]
 impl Portfolio {
-    async fn open_holding(ctx: ActionContext<Model>, row_id: String) {
+    /// Restore the session language only when a fresh page differs from the seed.
+    async fn load(ctx: Ctx) {
+        let locale = ctx.app(|app| app.locale);
+        ctx.set_language_tag(locale.tag());
+        if matches!(locale, Locale::German) {
+            ctx.update(|m| m.language = vec![locale.tag().into()]);
+            translate(&ctx, locale);
+        }
+    }
+
+    /// Only open holdings in the fixture.
+    async fn open_holding(ctx: Ctx, row_id: String) {
         if !HOLDINGS.iter().any(|holding| holding.id == row_id) {
             return;
         }
@@ -132,91 +130,68 @@ impl Portfolio {
         }
     }
 
-    async fn remove_holding(ctx: ActionContext<Model>, row_id: String) {
-        let mut hidden = hidden_rows(&ctx);
-        if hidden.contains(&row_id) || !HOLDINGS.iter().any(|holding| holding.id == row_id) {
+    /// Hide the row on this page without changing the canonical holdings.
+    async fn remove_holding(ctx: Ctx, row_id: String) {
+        if !ctx.read(|m| m.grid.rows.iter().any(|row| row.id == row_id)) {
             return;
         }
-        hidden.push(row_id);
-        ctx.update(vec![
-            (
-                "/grid".into(),
-                json!(portfolio::grid(Locale::active(), &hidden)),
-            ),
-            ("/hidden".into(), json!(hidden)),
-        ]);
+        ctx.update(|m| m.grid.rows.retain(|row| row.id != row_id));
+        ctx.local_mut(|s| s.hidden.push(row_id));
     }
 
-    async fn january(ctx: ActionContext<Model>) {
-        ctx.update(range_updates(Locale::active(), Range::January));
+    /// Show the complete January series.
+    async fn january(ctx: Ctx) {
+        select_range(&ctx, Range::January);
     }
 
-    async fn late_january(ctx: ActionContext<Model>) {
-        ctx.update(range_updates(Locale::active(), Range::JanuaryLate));
+    /// Show only the last three readings.
+    async fn late_january(ctx: Ctx) {
+        select_range(&ctx, Range::JanuaryLate);
     }
 
-    async fn february(ctx: ActionContext<Model>) {
-        ctx.update(range_updates(Locale::active(), Range::February));
+    /// Exercise the empty series.
+    async fn february(ctx: Ctx) {
+        select_range(&ctx, Range::February);
     }
 
-    async fn validate(ctx: ActionContext<Model>, note: String) {
+    /// Keep the result, not a second copy of the note.
+    async fn validate(ctx: Ctx, note: String) {
         let validation = if note.trim().chars().take(6).count() == 6 {
             Validation::Accepted
         } else {
             Validation::TooShort
         };
-        ctx.update(vec![
-            ("/validation_code".into(), json!(validation.code())),
-            (
-                "/validation_message".into(),
-                json!(validation.message(Locale::active())),
-            ),
-        ]);
+        ctx.local_mut(|s| s.validation = validation);
+        let locale = ctx.app(|app| app.locale);
+        ctx.update(|m| m.validation_message = validation.message(locale).into());
     }
 
-    async fn apply_language(ctx: ActionContext<Model>, language: Vec<String>) {
+    /// Change this session's language without replacing either draft.
+    async fn apply_language(ctx: Ctx, language: Vec<String>) {
         let locale = Locale::from_tag(language.first().map_or("", String::as_str));
-        let range = Range::from_id(&read_string(&ctx, "/range"));
-        let validation = Validation::from_code(&read_string(&ctx, "/validation_code"));
-        locale.activate();
-        // Reformat committed views and the current error. Never patch a draft here.
-        let mut updates = range_updates(locale, range);
-        updates.extend([
-            ("/languageTag".into(), json!(locale.tag())),
-            ("/labels".into(), json!(labels(locale))),
-            (
-                "/grid".into(),
-                json!(portfolio::grid(locale, &hidden_rows(&ctx))),
-            ),
-            (
-                "/validation_message".into(),
-                json!(validation.message(locale)),
-            ),
-        ]);
-        ctx.update(updates);
+        ctx.app_mut(|app| app.locale = locale);
+        ctx.set_language_tag(locale.tag());
+        translate(&ctx, locale);
     }
 }
 
-fn range_updates(locale: Locale, range: Range) -> Updates {
-    vec![
-        ("/range".into(), json!(range.id())),
-        (
-            "/performance".into(),
-            json!(portfolio::performance(locale, range)),
-        ),
-    ]
+/// The chart and accessible readings always change together.
+fn select_range(ctx: &Ctx, range: Range) {
+    ctx.local_mut(|s| s.range = range);
+    let locale = ctx.app(|app| app.locale);
+    ctx.update(|m| m.performance = portfolio::performance(locale, range));
 }
 
-fn read_string(ctx: &ActionContext<Model>, path: &str) -> String {
-    ctx.read(path)
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
-
-fn hidden_rows(ctx: &ActionContext<Model>) -> Vec<String> {
-    ctx.read("/hidden")
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default()
+/// Read page-local facts before borrowing the visible model.
+fn translate(ctx: &Ctx, locale: Locale) {
+    let (grid, range, validation) =
+        ctx.local(|s| (portfolio::grid(locale, &s.hidden), s.range, s.validation));
+    ctx.update(|m| {
+        m.labels = labels(locale);
+        m.grid = grid;
+        m.performance = portfolio::performance(locale, range);
+        m.validation_message = validation.message(locale).into();
+    });
 }
 
 #[cfg(test)]

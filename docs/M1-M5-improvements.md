@@ -1,8 +1,29 @@
 # Tertium M1–M5 improvements
 
-**Status: all design decisions recorded. Implementation has not started.** Source references use `d7927c2`. Paths start at the repository root. Names, signatures, messages, and files marked as proposals do not exist yet.
+**Status: Rust, Web, and iOS Simulator tests passed.** The numbered sections record the original problems and implementation decisions. Source line numbers refer to the pre-refactor revision `d7927c2`. For current signatures and messages, use the code and [shared fixtures](../tests/session/).
 
 The [manifesto](Manifesto.md) sets the boundary. Rust owns application behavior. An upstream renderer owns live input and actual controls. Each new host must supply platform mechanics, not another copy of the session algorithm.
+
+## Resume here
+
+Start revision: `a051dd7`. Rebuild `ttm` from this checkout. In each standalone app, run `ttm check` before `cargo test --locked`. Do not mix pre-refactor hosts and controllers.
+
+| Work | State and next check |
+|---|---|
+| 1. Baseline | Before edits: 54 workspace tests, 5 standalone sample tests and 8 Web tests passed. An isolated `d7927c2` starter took 2.90 s for the first `ttm check` and 0.095 s for a repeat (local dependency cache). |
+| 2. Generated app | CLI and starter migrated. Two validation app tests passed. A fresh starter took 3.16 s for the first check and 0.44 s for a repeat. These are debug builds, not performance budgets. Investigate the slower repeat before adding caches. |
+| 3. Typed state | Authoring crate owns typed state. Session uses boxed factory callbacks. Approval and portfolio migrated. Their 3 and 4 Rust tests passed respectively. |
+| 4. Local bridge | Rust, Web and Swift use a deferred wake. Shared fixtures and Web regressions passed. The [HTTP trial](../samples/http-trial/README.md) measured transport costs separately. Its native integration test also woke a real session from a loopback response. No HTTP runtime dependency entered the framework. |
+| 5. Catalogs | Generic compiler and Rust catalogs integrated. Web and iOS share `tests/extend-starter.py`. External Rating and the [app-owned portfolio plot](../samples/portfolio/src/controls.rs) worked in both browsers and on the iPhone 17 Simulator. |
+
+### Evidence and next steps
+
+- **Rust:** `cargo test --workspace --locked` passed 68 tests, including iOS bridge stress checks for 256 sessions and 512 responses. The three standalone samples passed 9 more. Workspace Clippy with warnings denied, formatting, and `python3 scripts/check-a2ui.py` passed.
+- **Web:** `npm --prefix hosts/web test` passed 10 tests. The generated starter, approval list, and portfolio suites passed in Chromium and Firefox. Tests include a stale tab across two builds, an invalid preview edit, a source ID change, deferred wakes, and fault handling.
+- **iOS:** On `macvm`, 4 Swift core tests, the renderer probe, and 13 generated app tests passed. The portfolio localization test also passed in dark mode with extra-extra-large text. The iOS generator now expands local schema references so Swift can bind nested action labels. See [results and screenshots](iOS-Status.md#m1m5-refactor-verification). VoiceOver remains open.
+- **Session diagnostics:** [Opt in at build time](user/build-and-deploy.md#diagnose-session-errors) with `TERTIUM_SESSION_DIAGNOSTICS=1`. The Web preview and native bridge tests passed with logging enabled and disabled. Neither bridge changes its responses.
+- **HTTP:** No framework transport selection is pending. [Apps choose their own client and runtime](user/async-io.md). Revisit the 1,839,320-byte Linux trial increase only if Tertium proposes a built-in client. It does not measure the wake mechanism or mobile app size.
+- **Remaining scope:** Android still requires a compatible renderer. Keep signed device links, manual accessibility, and the 100,000-record release gate open. No optional server, new renderer, or guide rewrite belongs to this refactor.
 
 ## Decision record
 
@@ -16,7 +37,7 @@ The [manifesto](Manifesto.md) sets the boundary. Rust owns application behavior.
 | 4.6 | Read the pinned A2UI Basic Catalog directly. Generate custom catalogs and event types from Rust declarations. No hand-authored catalog JSON or control-name branches. |
 | 5.1, 6 | Keep performance in [Milestone 8](Plan.md#release-gate-100000-records). Defer guide cleanup until a working v0.9 library. |
 
-These decisions govern this refactor. Before building, reconcile older session version, recovery, model update, catalog, and server requirements in the plan and design. Keep historical test evidence separate from future acceptance criteria.
+These decisions supersede earlier requirements for recovery, session versioning, and handwritten catalogs. The [plan](Plan.md) and [design](Tertium-Design.md) distinguish the UI work from the deferred server.
 
 ## 3.1 One local session contract
 
@@ -98,7 +119,7 @@ Remove `recover`, recovery-only `tick`, watermarks, baseline copies, recursive r
 
 **Decision:** Accept possible loss of unsaved edits on explicit restart after an unrecoverable bridge fault. The framework does not require draft persistence. Apps can opt in.
 
-A local function return does not normally disappear. The current Web and Simulator tests deliberately suppress a response. This demonstrates recovery logic, not a measured production failure rate.
+A local function return does not normally disappear. The original Web and Simulator tests deliberately suppressed a response. The new fault tests check shutdown without replay. Neither test measures a production failure rate.
 
 | Situation | Response |
 |---|---|
@@ -320,9 +341,9 @@ Create `M` and `L` per page. Invalidate old contexts before dropping pending fut
 | SwiftUI | Post the registration ID to the main queue. Resolve it on the main actor. |
 | Compose, WinUI, GTK | Post the ID to the UI dispatcher. Never poll Rust futures from the completion thread. |
 
-**Decision: trial Fetch plus native Rust I/O first.** Use browser Fetch on Web. Run a Rust HTTP client on one shared native I/O runtime. Return owned results through a wakeable channel. Never block the UI thread or start a runtime per page.
+**Decision: provide the wake mechanism only.** Apps own their transport and any I/O runtime. The [HTTP trial](../samples/http-trial/README.md) used browser Fetch and a native Rust client on a shared runtime. These are examples, not framework dependencies. The separate native integration test verified that real I/O can wake a session.
 
-Build the same release sample with and without HTTP. Record compressed Web assets, native binary sizes, startup time, idle memory, and worker counts. Use a delayed test endpoint. Exercise success, timeout, background return, route replacement, session close, and two simultaneous sessions. Closing one must not stop the other. Repeat open and close to detect resource growth. Require no UI stalls, leaked tasks, or late mutations. Report size deltas for review before accepting a new runtime dependency. If unsuitable, compare native host requests instead. Do not implement both transports by default.
+Build the same release sample with and without HTTP. Record compressed Web assets, native binary sizes, startup time, idle memory, and worker counts. Use a delayed test endpoint. Exercise success, timeout, background return, route replacement, session close, and two simultaneous sessions. Closing one must not stop the other. Repeat open and close to detect resource growth. Require no UI stalls, leaked tasks, or late mutations. Record the size differences as trial evidence. They do not block the wake mechanism.
 
 **Tests:** A pending future completes with no click, timer request, or lifecycle event. Multiple wakes coalesce. A wake during polling is not lost. A worker completion after close is harmless. Navigation cancels the old task. A self-waking task does not starve a button click. Test a real HTTP round trip separately from a synthetic future.
 
@@ -377,8 +398,8 @@ struct VisibilityContainer {
 }
 
 // One explicit package export. The build discovers members through this export.
-tertium::catalog!("https://tertium.dev/catalogs/tertium/v1/catalog.json",
-                  [DataGrid, VisibilityContainer, PerformancePlot]);
+tertium_controls::catalog!("https://tertium.dev/catalogs/tertium/v1/catalog.json",
+                           [VisibilityContainer, DataGrid]);
 ```
 
 Move the shared `Grid` shape from `samples/portfolio/src/portfolio.rs:30–58` into the control package. The sample constructs that type. `Binding<Grid>` produces the standard `DataBinding` reference and the Rust target descriptor. `NamedAction<RowEvent>` describes the existing name and dynamic label properties plus the emitted payload type. Do not add payload metadata to the A2UI wire document.

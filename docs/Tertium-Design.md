@@ -29,7 +29,7 @@ These tenets define our priorities - an either/or so that we can resolve tension
 - **Conditional sections.** Tertium supplies `VisibilityContainer` in a separate A2UI catalog. A Boolean in the page model controls whether the renderer shows its child. The compiler checks the binding and child reference at build time. Rust updates the Boolean without changing the component tree or replacing the surface. The Basic Catalog stays unchanged. `@accessibility.hidden` does not control visual layout.
 - **Section state.** A hidden section takes no space and cannot receive keyboard or screen-reader focus. If the section held focus, the host moves focus to a predictable control outside it. Hiding a section does not clear its bound values. The app decides when to clear those values and what to accept on submit.
 - **Reuse.** Authors compose standard controls in A2UI JSON. Native A2UI `ChildList` templates add or remove repeated children as the bound list changes. V1 does not require a macro expander or a cross-screen fragment syntax.
-- **Custom controls.** A custom control has one shared declaration and an implementation for every target the app selects. Platform UI code belongs only in custom control renderers, not app screens. An unsupported control fails the build with its screen, control, and target.
+- **Custom controls.** One Rust declaration defines each custom control, its bindings, and its event payloads. The build generates the A2UI catalog and registers an implementation for each selected target. The compiler reads the pinned Basic Catalog directly. Platform UI code belongs only in custom control renderers, not app screens. An unsupported control fails the build with its screen, control, and target.
 - **Layout.** The A2UI Basic Catalog stays unchanged. `Row` stays horizontal and `Column` stays vertical. Adaptive layout belongs inside custom catalog controls such as `DataGrid`.
 - **`DataGrid`.** Tertium supplies this control. The screen declares fields, summary fields, and row actions once. A wide layout can use a table. A narrow layout can show summary cards that open the full record. Narrow layouts do not need to support comparisons across rows.
 - **Theme.** Support light and dark themes with a small set of app-wide tokens for brand colors, typography, and density. Do not expose per-control styling. Theme choices must respect user text size, visible focus, contrast, and usable touch targets.
@@ -43,18 +43,14 @@ These tenets define our priorities - an either/or so that we can resolve tension
 
 ### Rust, storage, and builds
 
-- **Session boundary.** Keep the renderer independent of Rust bindings. Rust handles typed actions and returns state updates through a versioned session contract. The host owns input mechanics, focus, rendering, and platform integration. See [Multi-Language.md](Multi-Language.md) for the boundary, not for v1 language support.
+- **Session boundary.** Keep the renderer independent of Rust bindings. The build matches the app, bridge, and host to one Tertium release. There is no runtime session version. Rust checks access and commits each route in one step. The host applies history and A2UI messages once. It owns live input, focus, rendering, and platform integration. See [Multi-Language.md](Multi-Language.md) for the boundary, not for v1 language support.
+- **State and tasks.** Each session owns one Rust app. Each page owns a typed model and private state. Controllers use typed assignments such as `ctx.update(|form| form.status = message.into())`. Rust sends only changed fields after mount. JSON stays at the boundaries. Wakes schedule work on the session thread.
+- **Async I/O: wake seam only.** Tertium is transport-agnostic. It polls page futures and supplies a `Waker`. The host schedules the next session turn in process. HTTP never carries session messages to the host. Tertium provides no built-in HTTP client or general-purpose I/O runtime. Apps choose their libraries and supply any required runtime or adapter. See [Use async libraries and HTTP](user/async-io.md).
+- **Faults.** A bridge, ordering, history, or renderer failure stops the session. Do not restore snapshots or replay effects. Before explicit restart, warn that unsaved edits will disappear and the last submission might have succeeded.
+- **Lifecycle.** Startup sets the baseline. Notify the app once per foreground or background transition. On return, the attached page can refresh without another `load` or submission. View recreation preserves the live draft. The OS does not guarantee a final callback.
 - **Storage.** Provide a portable key-value API for reading, writing, and deleting values. Define quota and unavailable-storage errors. The Web storage implementation is not fixed. The framework does not guarantee that a browser keeps local data indefinitely.
 - **Builds.** Tertium generates platform projects at build time. Generated output is available for inspection, but editing it is not a supported workflow. Use the devcontainer for shared tooling. The app team supplies a Mac or macOS CI runner with Xcode and signing credentials for iOS.
 - **Preview.** A change to A2UI JSON can refresh the Web preview without a full app build. Authors rebuild native apps to check native layout and behavior.
-
-### Optional HTTP server
-
-V1 includes an opt-in HTTP server target. Tertium builds it as a separate native Rust executable. It does not use WASM or an A2UI renderer. Server handlers and their private dependencies stay out of client builds. Apps that do not use Tertium endpoints do not need this server.
-
-Tertium discovers Rust handlers in `api/` and maps them under `/api` by default. An endpoint attribute can override the URL. Tertium checks for duplicate method and path pairs, enforces the declared access policy, and serializes typed JSON responses.
-
-The app owns identity, sessions, and business authorization. For an authenticated endpoint, Tertium calls the app’s request verifier before it invokes the handler. Without a valid session, it returns `401 Unauthorized` instead of redirecting to sign-in. A client page’s current user does not authenticate an HTTP request. See [Run an optional HTTP server](user/http-server.md) and [Return JSON from a route](user/json-api.md).
 
 ## What app authors own
 
@@ -75,7 +71,8 @@ App teams own sign-in, session handling, and any identity provider or session se
 | Performance chart | Change the date range with standard controls. Update the chart, its text summary, and its accessible data view together. The chart does not need point selection, pan, or zoom. |
 | Accessibility and localization | Complete both workflows with keyboard and screen-reader checks where applicable. Check names, reading order, error announcements, and focus return. Test narrow layouts, large text, and long translations in two left-to-right locales. |
 | Storage, preview, and packaging | Read, write, and delete local values on every target and test storage failure. Refresh an A2UI-only change in the browser preview. Build from a clean checkout, install signed mobile builds on devices, and deploy the Web app with its app-owned sign-in integration. |
-| Optional HTTP server | Build and run the server separately. Check that `/api/time` returns JSON without sign-in. Check that `/api/whoami` returns the app-verified user and rejects requests without a valid session with `401`. Confirm that client builds exclude server handlers. |
+| Lifecycle | Test two independent sessions. Check one app callback per transition, draft retention, and refresh without a second load or submission. Distinguish view recreation from process restart. |
+| Release performance | Meet the [100,000-record gate](Plan.md#release-gate-100000-records) on each release target. |
 
 **Release gate:** A schema pass alone does not prove portability. If the common A2UI subset cannot support a required task accessibly, v1 does not pass. An app-specific host patch does not count as a fix.
 
@@ -92,6 +89,7 @@ App teams own sign-in, session handling, and any identity provider or session se
 
 These items are deferred or worth evaluating. They are not v1 commitments.
 
+- **HTTP server:** Defer the optional server target and endpoint integration beyond v1. See the [original Milestone 7 proposal](Plan.md#milestone-7-optional-http-server).
 - **Sign-in backlog:** Consider built-in OpenID Connect as an optional integration behind the same protected-route contract.
 - **Cross-screen reuse (open question):** If the reference apps expose enough repetition, compare the [upstream Python macro expander](https://a2ui.org/guides/macros/) with a small Tertium JSON fragment syntax. Both options expand to standard A2UI JSON at build time.
 - **Storage:** Evaluate IndexedDB for queryable Web storage. Compare native SQLite and other implementations before defining a portable database API.

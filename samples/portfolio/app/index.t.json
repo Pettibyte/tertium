@@ -28,7 +28,7 @@
       { "id": "late_label", "component": "Text", "text": { "@path": "/labels/late" } },
       { "id": "february", "component": "Button", "child": "february_label", "action": { "event": { "name": "february" } } },
       { "id": "february_label", "component": "Text", "text": { "@path": "/labels/february" } },
-      { "id": "plot", "component": "PerformancePlot", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "points": { "@path": "/performance/points" } },
+      { "id": "plot", "component": "PerformancePlot", "@catalogId": "https://example.org/portfolio/catalog.json", "points": { "@path": "/performance/points" } },
       { "id": "performance_summary", "component": "Text", "text": { "@path": "/performance/summary" }, "@accessibility": { "live": "polite" } },
       { "id": "performance_rows", "component": "List", "children": { "path": "/performance/rows", "componentId": "reading" } },
       { "id": "reading", "component": "Text", "text": { "@path": "label" } },

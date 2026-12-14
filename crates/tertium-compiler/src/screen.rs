@@ -6,13 +6,13 @@
 use crate::{
     controls::{ControlComponent, renderer_support},
     project::Project,
-    schema::{self, BASIC_URI, TERTIUM_URI},
+    schema,
+    walker::{self, Action, Uses},
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
-    sync::OnceLock,
 };
 
 /// Validate one A2UI v1.0 `createSurface` message for Web.
@@ -20,8 +20,7 @@ use std::{
 /// The Rust contract has a `model` descriptor and an `actions` object. Each action
 /// maps parameter names to descriptors. Descriptors are scalar names (`string`,
 /// `boolean`, `number`, `integer`), objects of field descriptors, or one-element
-/// arrays of item descriptors. A Rust-seeded page also has a `seed` value
-/// (or `seedError` if serialization failed). `path` identifies the source in diagnostics.
+/// arrays of item descriptors. No model instance is needed to check a screen.
 pub fn check_screen(path: &Path, surface: &Value, contract: &Value) -> Result<(), String> {
     check(None, surface, contract).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -52,31 +51,35 @@ pub fn action_sources(
 type Nodes<'a> = BTreeMap<&'a str, Node<'a>>;
 type Sources = BTreeMap<String, String>;
 
-#[derive(Clone, Copy)]
 struct Node<'a> {
-    value: &'a Value,
     catalog: &'a str,
     kind: &'a str,
-    extension: Option<&'a ControlComponent>,
+    uses: Uses<'a>,
 }
 
 fn prepare<'a>(
     project: Option<&'a Project>,
     message: &'a Value,
 ) -> Result<(Nodes<'a>, Sources), String> {
-    // Check the wire shape first so later passes can rely on required A2UI fields.
-    schema::validate(
-        message,
-        project.and_then(|project| project.schemas.as_ref()),
-    )?;
-    let components = message["createSurface"]["components"]
-        .as_array()
-        .ok_or("createSurface needs a components list with a root component")?;
-    let default = message["createSurface"]["catalogId"].as_str();
+    // Include the selected targets in schema errors, even before resolving a control.
     let targets: Vec<_> = project.map_or_else(
         || vec!["web"],
         |p| p.targets.iter().map(String::as_str).collect(),
     );
+    let schemas = schema::validate(
+        message,
+        project.and_then(|project| project.schemas.as_ref()),
+    )
+    .map_err(|error| format!("{error} (target {})", targets.join(", ")))?;
+    if message["createSurface"].get("dataModel").is_some() {
+        return Err(
+            "createSurface.dataModel is not allowed; Rust supplies the initial model".into(),
+        );
+    }
+    let components = message["createSurface"]["components"]
+        .as_array()
+        .ok_or("createSurface needs a components list with a root component")?;
+    let default = message["createSurface"]["catalogId"].as_str();
     let mut nodes = BTreeMap::new();
     for value in components {
         let id = value["id"].as_str().expect("schema checked id");
@@ -90,20 +93,19 @@ fn prepare<'a>(
         if id.is_empty() {
             return Err("component ID must not be empty".into());
         }
-        let extension = project
-            .and_then(|p| {
-                p.controls
-                    .iter()
-                    .find(|package| package.catalog_id == catalog)
-            })
-            .and_then(|package| package.components.get(kind));
+        // Resolve the catalog first: component names need only be unique within it.
+        let package = schemas.catalogs[catalog].package;
+        let extension =
+            package.and_then(|index| project?.controls.get(index)?.components.get(kind));
+        check_support(catalog, kind, package.is_none(), extension, &targets)
+            .map_err(|e| format!("component {id:?}: {e}"))?;
+        let uses = walker::inspect(schemas, catalog, kind, value, extension)
+            .map_err(|e| format!("component {id:?} ({catalog}, {kind}): {e}"))?;
         let node = Node {
-            value,
             catalog,
             kind,
-            extension,
+            uses,
         };
-        check_support(node, &targets).map_err(|e| format!("component {id:?}: {e}"))?;
         if nodes.insert(id, node).is_some() {
             return Err(format!("duplicate component ID {id:?}"));
         }
@@ -113,8 +115,8 @@ fn prepare<'a>(
 
     let mut sources = BTreeMap::new();
     // Generated dispatch registers exactly one source component per action name.
-    for (&id, &node) in &nodes {
-        for (name, _) in component_actions(node).map_err(|e| format!("component {id:?}: {e}"))? {
+    for (&id, node) in &nodes {
+        for &(name, _) in &node.uses.actions {
             if let Some(prior) = sources.insert(name.to_owned(), id.to_owned()) {
                 return Err(format!(
                     "component {id:?}: duplicate action {name:?} is also used by component {prior:?}"
@@ -125,14 +127,13 @@ fn prepare<'a>(
     Ok((nodes, sources))
 }
 
-fn check_support(node: Node<'_>, targets: &[&str]) -> Result<(), String> {
-    let Node {
-        kind,
-        catalog,
-        extension,
-        ..
-    } = node;
-    let builtin = schema::is_builtin(catalog);
+fn check_support(
+    catalog: &str,
+    kind: &str,
+    builtin: bool,
+    extension: Option<&ControlComponent>,
+    targets: &[&str],
+) -> Result<(), String> {
     let mut verified = false;
     for target in targets {
         // A declared entry point is necessary even when the host gate is open.
@@ -172,21 +173,6 @@ fn check(project: Option<&Project>, message: &Value, contract: &Value) -> Result
         .get("model")
         .ok_or("Rust contract needs a model descriptor")?;
     descriptor(model).map_err(|e| format!("Rust contract model: {e}"))?;
-    if let Some(error) = contract.get("seedError") {
-        return Err(format!(
-            "Rust seed could not be serialized: {}",
-            error.as_str().unwrap_or("unknown error")
-        ));
-    }
-    if let Some(seed) = contract.get("seed") {
-        if message["createSurface"].get("dataModel").is_some() {
-            return Err("createSurface.dataModel conflicts with `seed = rust`".into());
-        }
-        if !model.is_object() {
-            return Err("Rust seed requires a model with named fields".into());
-        }
-        check_data(seed, model, None).map_err(|e| format!("Rust seed: {e}"))?;
-    }
     let actions = contract["actions"]
         .as_object()
         .ok_or("Rust contract actions must be an object")?;
@@ -207,7 +193,7 @@ fn check(project: Option<&Project>, message: &Value, contract: &Value) -> Result
         if !checked.insert((id, std::ptr::from_ref(scope))) {
             continue;
         }
-        let node = nodes[id];
+        let node = &nodes[id];
         let context = Bindings {
             model,
             scope,
@@ -215,8 +201,8 @@ fn check(project: Option<&Project>, message: &Value, contract: &Value) -> Result
         };
         context
             .check_node(node)
-            .map_err(|e| format!("component {id:?}: {e}"))?;
-        for edge in edges(node).into_iter().rev() {
+            .map_err(|e| format!("component {id:?} ({}, {}): {e}", node.catalog, node.kind))?;
+        for edge in node.uses.edges.iter().rev() {
             // A template path selects a list. Its child uses the list's item type.
             let scope = if let Some(path) = edge.template {
                 let target = context
@@ -230,48 +216,6 @@ fn check(project: Option<&Project>, message: &Value, contract: &Value) -> Result
         }
     }
     Ok(())
-}
-
-struct Edge<'a> {
-    child: &'a str,
-    template: Option<&'a str>,
-}
-
-fn edges(node: Node<'_>) -> Vec<Edge<'_>> {
-    // Follow only checked child references in the pinned catalogs. App controls
-    // are leaves even if their names or properties overlap with built-ins.
-    let Node {
-        value,
-        catalog,
-        kind,
-        ..
-    } = node;
-    match (catalog, kind) {
-        (BASIC_URI, "Row" | "Column" | "List") => match &value["children"] {
-            Value::Array(ids) => ids
-                .iter()
-                .map(|id| Edge {
-                    child: id.as_str().expect("schema checked child ID"),
-                    template: None,
-                })
-                .collect(),
-            template => vec![Edge {
-                child: template["componentId"]
-                    .as_str()
-                    .expect("schema checked template component ID"),
-                template: Some(
-                    template["path"]
-                        .as_str()
-                        .expect("schema checked template path"),
-                ),
-            }],
-        },
-        (BASIC_URI, "Button") | (TERTIUM_URI, "VisibilityContainer") => vec![Edge {
-            child: value["child"].as_str().expect("schema checked child ID"),
-            template: None,
-        }],
-        _ => Vec::new(),
-    }
 }
 
 fn check_graph(nodes: &Nodes<'_>) -> Result<(), String> {
@@ -296,7 +240,7 @@ fn check_graph(nodes: &Nodes<'_>) -> Result<(), String> {
             return Err(format!("component graph cycle at {id:?}"));
         }
         pending.push((id, true));
-        for edge in edges(nodes[id]).into_iter().rev() {
+        for edge in nodes[id].uses.edges.iter().rev() {
             if !nodes.contains_key(edge.child) {
                 return Err(format!(
                     "component {id:?} references missing child {:?}",
@@ -332,53 +276,6 @@ pub(super) fn descriptor(value: &Value) -> Result<(), String> {
     }
 }
 
-enum Action<'a> {
-    Event(&'a Value),
-    GridRow(&'a Value),
-}
-
-fn component_actions(node: Node<'_>) -> Result<Vec<(&str, Action<'_>)>, String> {
-    if (node.catalog, node.kind) == (TERTIUM_URI, "DataGrid") {
-        return Ok(node.value["actions"]
-            .as_array()
-            .expect("checked grid actions")
-            .iter()
-            .map(|action| {
-                (
-                    action["name"].as_str().expect("checked grid action name"),
-                    Action::GridRow(action),
-                )
-            })
-            .collect());
-    }
-    if ((node.catalog, node.kind) == (BASIC_URI, "Button") || node.extension.is_some())
-        && let Some(action) = node.value.get("action")
-    {
-        if let Some(call) = action.get("functionCall") {
-            return Err(unsupported_call(call));
-        }
-        let event = &action["event"];
-        let name = event["name"].as_str().expect("checked event name");
-        if name.is_empty() {
-            return Err("action name must not be empty".into());
-        }
-        return Ok(vec![(name, Action::Event(event))]);
-    }
-    Ok(Vec::new())
-}
-
-fn contains_binding(value: &Value) -> bool {
-    match value {
-        Value::Object(fields) => {
-            fields.contains_key("@path")
-                || fields.contains_key("@call")
-                || fields.values().any(contains_binding)
-        }
-        Value::Array(items) => items.iter().any(contains_binding),
-        _ => false,
-    }
-}
-
 struct Bindings<'a> {
     model: &'a Value,
     scope: &'a Value,
@@ -400,7 +297,7 @@ impl<'a> Bindings<'a> {
             // Reject names that overlap with the JavaScript object prototype chain.
             if matches!(token.as_str(), "__proto__" | "prototype" | "constructor") {
                 return Err(format!(
-                    "binding {path:?}: segment {token:?} is not supported for target web"
+                    "binding {path:?}: segment {token:?} is not supported in portable bindings"
                 ));
             }
             current = if let Some(fields) = current.as_object() {
@@ -422,104 +319,28 @@ impl<'a> Bindings<'a> {
         Ok(current)
     }
 
-    fn check_node(&self, node: Node<'_>) -> Result<(), String> {
-        let value = node.value;
-        let string = Value::String("string".into());
-        let boolean = Value::String("boolean".into());
-        let strings = Value::Array(vec![string.clone()]);
-        let check = |obj: &Value, key: &str, kind: &Value| {
-            if let Some(value) = obj.get(key) {
-                self.check_value(value, kind)
-                    .map_err(|e| format!("{key}: {e}"))?;
-            }
-            Ok::<(), String>(())
-        };
-        // Check the types that bindings must resolve to, not just the syntax of @path.
-        match (node.catalog, node.kind) {
-            (BASIC_URI, "Text") => check(value, "text", &string)?,
-            (BASIC_URI, "TextField") => {
-                for key in ["label", "value", "placeholder"] {
-                    check(value, key, &string)?;
-                }
-            }
-            (BASIC_URI, "CheckBox") => {
-                check(value, "label", &string)?;
-                check(value, "value", &boolean)?;
-            }
-            (BASIC_URI, "ChoicePicker") => {
-                check(value, "label", &string)?;
-                check(value, "value", &strings)?;
-                for (i, option) in value["options"]
-                    .as_array()
-                    .expect("schema checked options")
-                    .iter()
-                    .enumerate()
-                {
-                    check(option, "label", &string).map_err(|e| format!("options[{i}]: {e}"))?;
-                }
-            }
-            (TERTIUM_URI, "VisibilityContainer") => check(value, "visible", &boolean)?,
-            (TERTIUM_URI, "DataGrid") => {
-                static GRID: OnceLock<Value> = OnceLock::new();
-                let expected = GRID.get_or_init(|| json!({
-                    "title": "string",
-                    "fields": [{"id":"string", "label":"string", "summary":"boolean"}],
-                    "rows": [{"id":"string", "label":"string", "cells":[{"field_id":"string", "text":"string"}]}]
-                }));
-                check(value, "data", expected)?;
-            }
-            (TERTIUM_URI, "PerformancePlot") => {
-                static POINTS: OnceLock<Value> = OnceLock::new();
-                check(
-                    value,
-                    "points",
-                    POINTS.get_or_init(|| json!([{"x":"number", "y":"number"}])),
-                )?;
-            }
-            _ => {
-                if let Some(extension) = node.extension {
-                    for (property, prop) in value.as_object().expect("checked component object") {
-                        if let Some(expected) = extension.bindings.get(property) {
-                            check(value, property, expected)?;
-                        } else if !property.starts_with('@')
-                            && property != "action"
-                            && contains_binding(prop)
-                        {
-                            return Err(format!(
-                                "{property}: binding needs a type descriptor in the control manifest"
-                            ));
-                        }
-                    }
-                }
-            }
+    fn check_node(&self, node: &Node<'_>) -> Result<(), String> {
+        // Resolve the same extracted uses again for each distinct template scope.
+        for (property, value, expected) in &node.uses.bindings {
+            self.check_value(value, expected)
+                .map_err(|e| format!("{property}: {e}"))?;
         }
-        for (name, action) in component_actions(node)? {
-            self.check_action(name, action, &string)
+        for (name, action) in &node.uses.actions {
+            self.check_action(name, action)
                 .map_err(|e| format!("action {name:?}: {e}"))?;
-        }
-        // Accessibility properties and check conditions can bind to the same model.
-        let access = &value["@accessibility"];
-        for key in ["label", "description"] {
-            check(access, key, &string).map_err(|e| format!("@accessibility: {e}"))?;
-        }
-        check(access, "hidden", &boolean).map_err(|e| format!("@accessibility: {e}"))?;
-        if let Some(checks) = value["@checks"].as_array() {
-            for (i, rule) in checks.iter().enumerate() {
-                check(rule, "condition", &boolean).map_err(|e| format!("@checks[{i}]: {e}"))?;
-            }
         }
         Ok(())
     }
 
-    fn check_action(&self, name: &str, action: Action<'_>, string: &Value) -> Result<(), String> {
+    fn check_action(&self, name: &str, action: &Action<'_>) -> Result<(), String> {
         let params = self
             .actions
             .get(name)
             .ok_or_else(|| format!("unknown Rust action {name:?}"))?;
         match action {
-            Action::Event(event) => {
+            Action::Context(event) => {
                 if let Some(message) = event.get("userMessage") {
-                    self.check_value(message, string)
+                    self.check_value(message, &Value::String("string".into()))
                         .map_err(|e| format!("userMessage: {e}"))?;
                 }
                 // An omitted context supplies no arguments.
@@ -527,15 +348,17 @@ impl<'a> Bindings<'a> {
                 check_object(
                     event.get("context").unwrap_or(&empty),
                     params.as_object().expect("checked action contract"),
-                    Some(self),
+                    self,
                 )
             }
-            Action::GridRow(action) => {
-                self.check_value(&action["label"], string)
-                    .map_err(|e| format!("label: {e}"))?;
-                if params != &json!({"row_id": "string"}) {
+            Action::Payload {
+                property,
+                descriptor,
+            } => {
+                // The renderer supplies the payload, and the handler consumes it.
+                if !compatible(descriptor, params) {
                     return Err(format!(
-                        "DataGrid supplies only row_id: string, found handler parameters {params}"
+                        "{property}: event supplies {descriptor}, found handler parameters {params}"
                     ));
                 }
                 Ok(())
@@ -544,17 +367,7 @@ impl<'a> Bindings<'a> {
     }
 
     fn check_value(&self, value: &Value, expected: &Value) -> Result<(), String> {
-        check_data(value, expected, Some(self))
-    }
-}
-
-fn check_data(
-    value: &Value,
-    expected: &Value,
-    bindings: Option<&Bindings<'_>>,
-) -> Result<(), String> {
-    // Only the screen can contain binding expressions. Seed objects are data.
-    if let Some(bindings) = bindings {
+        // Nested action context values may themselves be bindings.
         if value.get("@call").is_some() {
             return Err(unsupported_call(value));
         }
@@ -564,7 +377,7 @@ fn check_data(
                 .as_str()
                 .filter(|_| value.as_object().is_some_and(|o| o.len() == 1))
                 .ok_or("a binding must contain only a string @path")?;
-            let actual = bindings.resolve(path)?;
+            let actual = self.resolve(path)?;
             if compatible(actual, expected) {
                 return Ok(());
             }
@@ -572,34 +385,35 @@ fn check_data(
                 "binding {path:?}: expected {expected}, found {actual}"
             ));
         }
-    }
-    match expected {
-        Value::Object(fields) => check_object(value, fields, bindings),
-        Value::Array(items) if value.is_array() => {
-            for (i, item) in value.as_array().expect("array").iter().enumerate() {
-                check_data(item, &items[0], bindings).map_err(|e| format!("item {i}: {e}"))?;
+        match expected {
+            Value::Object(fields) => check_object(value, fields, self),
+            Value::Array(items) if value.is_array() => {
+                for (i, item) in value.as_array().expect("array").iter().enumerate() {
+                    self.check_value(item, &items[0])
+                        .map_err(|e| format!("item {i}: {e}"))?;
+                }
+                Ok(())
             }
-            Ok(())
+            Value::String(kind)
+                if match kind.as_str() {
+                    "string" => value.is_string(),
+                    "boolean" => value.is_boolean(),
+                    "number" => value.is_number(),
+                    "integer" => value.is_i64() || value.is_u64(),
+                    _ => false,
+                } =>
+            {
+                Ok(())
+            }
+            _ => Err(format!("expected {expected}, found {value}")),
         }
-        Value::String(kind)
-            if match kind.as_str() {
-                "string" => value.is_string(),
-                "boolean" => value.is_boolean(),
-                "number" => value.is_number(),
-                "integer" => value.is_i64() || value.is_u64(),
-                _ => false,
-            } =>
-        {
-            Ok(())
-        }
-        _ => Err(format!("expected {expected}, found {value}")),
     }
 }
 
 fn check_object(
     value: &Value,
     expected: &Map<String, Value>,
-    bindings: Option<&Bindings<'_>>,
+    bindings: &Bindings<'_>,
 ) -> Result<(), String> {
     let fields = value
         .as_object()
@@ -614,14 +428,16 @@ fn check_object(
         let field = fields
             .get(key)
             .ok_or_else(|| format!("missing field {key:?}"))?;
-        check_data(field, descriptor, bindings).map_err(|e| format!("field {key:?}: {e}"))?;
+        bindings
+            .check_value(field, descriptor)
+            .map_err(|e| format!("field {key:?}: {e}"))?;
     }
     Ok(())
 }
 
-fn unsupported_call(value: &Value) -> String {
+pub(super) fn unsupported_call(value: &Value) -> String {
     format!(
-        "function call {} is not supported by the compiler for target web",
+        "function call {} is not supported by the compiler",
         value["@call"]
     )
 }

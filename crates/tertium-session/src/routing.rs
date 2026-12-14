@@ -1,80 +1,92 @@
-//! Resolve route entry before the host changes history or creates a page.
+//! Resolve history, access and page identity together. Only an allowed route
+//! carries a factory into the commit step. The host never acknowledges history.
 
-use crate::{PageContext, Route, SessionError, Snapshot, TertiumAppSession, route::match_path};
+use crate::{PageContext, Route, SessionError, TertiumAppSession, route::match_path};
 use serde::{Deserialize, Serialize};
 use std::{cell::Cell, future::Future, pin::Pin, rc::Rc};
 
-/// The app's decision for one route entry.
+/// Application policy for one attempted route entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessDecision {
-    /// Open the requested page.
+    /// Enter the requested page.
     Allow,
-    /// Go to the app's sign-in page before trying again.
+    /// Remember the destination and open the sign-in page.
     SignInRequired,
-    /// Show access denied without creating the requested page.
+    /// Do not instantiate the requested page.
     Forbidden,
 }
 
-/// How the host applies a resolved navigation to its history.
+/// How the host applies the resolved path.
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum NavigationMode {
-    /// Add a history entry.
+    /// Add an entry.
     Push,
-    /// Change the current history entry.
+    /// Change the current entry.
     Replace,
-    /// The host already shows the requested path.
+    /// Reflect an existing entry without adding another.
     Traverse,
 }
 
-/// A checked route request. The host must report a commit with this ID.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RouteRequest {
-    /// ID to send in the commit event.
-    pub request_id: u32,
-    /// Local path, not a URL reference. Apply it relative to the app origin, even if it starts with `//`.
+/// A history operation to apply before mounting the view.
+#[derive(Debug, Serialize)]
+pub struct History {
+    /// Local path, even when it starts with `//`.
     pub path: String,
-    /// History behavior for this request.
+    /// Apply this operation once.
     pub mode: NavigationMode,
 }
 
-/// What to show after the host reports a route commit.
+/// Which view the host must install.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RouteState {
-    /// Mount the supplied page and acknowledge its attachment.
+    /// The batch includes a document and initial model.
     Page,
-    /// Show the shell's not-found state.
+    /// No route matched the path.
     NotFound,
-    /// Show the shell's access-denied state.
+    /// The policy denied access.
     Forbidden,
 }
 
-/// The committed location and its initial page state, if any.
-#[derive(Serialize)]
+/// Only page mounts disclose a surface, pattern or page ID.
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RoutePage {
-    pub path: String,
+pub struct Mount {
+    /// Page or shell view.
+    pub state: RouteState,
+    /// Identity for attachment, actions and results.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_instance_id: Option<u32>,
+    /// Generated route pattern, also used by Web preview.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pattern: Option<&'static str>,
-    pub state: RouteState,
+    /// Surface named by the initial document.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub page: Option<Snapshot>,
+    pub surface_id: Option<&'static str>,
 }
 
-/// Bind a checked pattern to its access check and page factory.
+type Access = Box<dyn Fn(&Route) -> Result<AccessDecision, SessionError>>;
+type Factory = Box<dyn Fn(&mut TertiumAppSession, &Route) -> Result<(), SessionError>>;
+
+/// Generated route closures capture the same session-local application state.
 pub struct RouteSpec {
+    /// Checked route pattern.
     pub pattern: &'static str,
+    /// Whether this is the unique sign-in destination.
     pub sign_in: bool,
-    pub access: fn(&Route) -> Result<AccessDecision, SessionError>,
+    /// Read-only policy adapter.
+    pub access: Access,
+    /// Surface named by the document.
     pub surface_id: &'static str,
+    /// Checked A2UI createSurface document without a data model.
     pub surface_json: &'static str,
-    pub configure: fn(&mut TertiumAppSession, &Route) -> Result<(), SessionError>,
+    /// Install fresh typed state and handlers for this entry.
+    pub configure: Factory,
 }
 
-/// The generated adapter supplies only storage to the app's startup callback.
-pub type StartupHook = fn(PageContext) -> Pin<Box<dyn Future<Output = Option<Route>>>>;
+/// Resolve a saved location if the host did not supply one.
+pub type StartupHook = Box<dyn Fn(PageContext) -> Pin<Box<dyn Future<Output = Option<Route>>>>>;
 
 type Saved = Rc<Cell<Option<Option<Route>>>>;
 
@@ -83,191 +95,27 @@ pub(super) enum Intent {
     Resume(Route),
 }
 
+#[derive(Default)]
 pub(super) struct Routing {
-    routes: &'static [RouteSpec],
-    saved: Option<StartupHook>,
-    resolving_saved: Option<Saved>,
-    started: bool,
-    next_request: u32,
-    request: Option<Entry>,
-    active: Option<Route>,
+    routes: Vec<Rc<RouteSpec>>,
+    startup: Option<StartupHook>,
+    resolving: Option<Saved>,
+    on_sign_in: bool,
     resume: Option<Route>,
-    pub(super) last_transition: u32,
 }
 
-struct Entry {
-    request: RouteRequest,
-    route: Option<Route>,
-    state: RouteState,
+pub(super) struct Entry {
+    pub history: History,
+    pub state: RouteState,
+    pub page: Option<(Rc<RouteSpec>, Route)>,
 }
 
 impl Routing {
-    pub(super) fn has_page(&self) -> bool {
-        self.active.is_some()
-    }
-
-    fn spec(&self, route: &Route) -> Option<&'static RouteSpec> {
-        self.routes
-            .iter()
-            .find(|spec| spec.pattern == route.pattern())
-    }
-
-    fn find(&self, path: &str) -> Option<Route> {
-        match_path(self.routes.iter().map(|spec| spec.pattern), path)
-    }
-
-    fn checked_path(&self, route: &Route) -> Option<String> {
-        route
-            .path()
-            .filter(|path| self.find(path).as_ref() == Some(route))
-    }
-
-    fn publish(
-        &mut self,
-        path: String,
-        mode: NavigationMode,
-        route: Option<Route>,
-        state: RouteState,
-    ) -> Result<RouteRequest, SessionError> {
-        self.next_request = self
-            .next_request
-            .checked_add(1)
-            .ok_or(SessionError::Capacity)?;
-        let request = RouteRequest {
-            request_id: self.next_request,
-            path,
-            mode,
-        };
-        self.request = Some(Entry {
-            request: request.clone(),
-            route,
-            state,
-        });
-        Ok(request)
-    }
-
-    fn check(
-        &mut self,
-        route: Route,
-        path: String,
-        mode: NavigationMode,
-        resuming: bool,
-    ) -> Result<Option<RouteRequest>, SessionError> {
-        let spec = self.spec(&route).ok_or(SessionError::InvalidRoute)?;
-        let (path, mode, route, state) = match (spec.access)(&route)? {
-            AccessDecision::Allow => (path, mode, Some(route), RouteState::Page),
-            AccessDecision::Forbidden => (path, mode, None, RouteState::Forbidden),
-            AccessDecision::SignInRequired => {
-                let sign_in = self
-                    .routes
-                    .iter()
-                    .find(|spec| spec.sign_in)
-                    .ok_or(SessionError::InvalidRoute)?;
-                self.resume = Some(route);
-                if resuming {
-                    // Stay on sign-in. A commit from a superseded request cannot leave it.
-                    self.request = None;
-                    return Ok(None);
-                }
-                let mode = if mode == NavigationMode::Push {
-                    mode
-                } else {
-                    NavigationMode::Replace
-                };
-                (
-                    sign_in.pattern.into(),
-                    mode,
-                    Some(Route::new(sign_in.pattern, [])),
-                    RouteState::Page,
-                )
-            }
-        };
-        self.publish(path, mode, route, state).map(Some)
-    }
-
-    fn url(
-        &mut self,
-        path: &str,
-        mode: NavigationMode,
-    ) -> Result<Option<RouteRequest>, SessionError> {
-        // Empty segments cannot match a route, but the host can display them on a not-found path.
-        if !path.starts_with('/') || path.contains('\\') || path.chars().any(char::is_control) {
-            return Err(SessionError::InvalidRoute);
-        }
-        match self.find(path) {
-            Some(route) => self.check(route, path.into(), mode, false),
-            None => self
-                .publish(path.into(), mode, None, RouteState::NotFound)
-                .map(Some),
-        }
-    }
-
-    pub(super) fn navigate(
-        &mut self,
-        path: &str,
-        mode: NavigationMode,
-    ) -> Result<(Option<RouteRequest>, bool), SessionError> {
-        if !self.started {
-            return Err(SessionError::InvalidRoute);
-        }
-        let request = self.url(path, mode)?;
-        // A new explicit link takes precedence over an in-flight saved-route lookup.
-        Ok((request, self.resolving_saved.take().is_some()))
-    }
-
-    pub(super) fn intent(&mut self, intent: Intent) -> Result<Option<RouteRequest>, SessionError> {
-        match intent {
-            Intent::Navigate(route, mode) => {
-                let path = self
-                    .checked_path(&route)
-                    .ok_or(SessionError::InvalidRoute)?;
-                self.check(route, path, mode, false)
-            }
-            Intent::Resume(fallback) => {
-                if !self
-                    .active
-                    .as_ref()
-                    .and_then(|route| self.spec(route))
-                    .is_some_and(|spec| spec.sign_in)
-                {
-                    return Err(SessionError::WrongPage);
-                }
-                let route = self.resume.take().unwrap_or(fallback);
-                let path = self
-                    .checked_path(&route)
-                    .ok_or(SessionError::InvalidRoute)?;
-                self.check(route, path, NavigationMode::Replace, true)
-            }
-        }
-    }
-
-    pub(super) fn finish_saved(&mut self) -> Result<Option<RouteRequest>, SessionError> {
-        let Some(saved) = self
-            .resolving_saved
-            .as_ref()
-            .and_then(|result| result.take())
-        else {
-            return Ok(None);
-        };
-        self.resolving_saved = None;
-        if let Some((route, path)) =
-            saved.and_then(|route| self.checked_path(&route).map(|path| (route, path)))
-        {
-            self.check(route, path, NavigationMode::Replace, false)
-        } else {
-            self.url("/", NavigationMode::Traverse)
-        }
-    }
-}
-
-impl TertiumAppSession {
-    /// Open a route-based session. No page is created until the first route commit.
-    pub fn open_routed(
-        version: u32,
-        routes: &'static [RouteSpec],
-        saved: Option<StartupHook>,
+    /// Validate the generated table before exposing a session to the host.
+    pub(super) fn new(
+        routes: Vec<RouteSpec>,
+        startup: Option<StartupHook>,
     ) -> Result<Self, SessionError> {
-        let mut session = Self::open(version, "", "")?;
         let mut sign_in = false;
         for (index, spec) in routes.iter().enumerate() {
             if routes[..index]
@@ -277,90 +125,156 @@ impl TertiumAppSession {
                 return Err(SessionError::InvalidRoute);
             }
             if spec.sign_in {
-                let route = Route::new(spec.pattern, []);
-                if sign_in || route.path().is_none() {
+                if sign_in || Route::new(spec.pattern, []).path().is_none() {
                     return Err(SessionError::InvalidRoute);
                 }
                 sign_in = true;
             }
         }
-        session.page.bootstrap();
-        session.routing = Some(Routing {
-            routes,
-            saved,
-            resolving_saved: None,
-            started: false,
-            next_request: 0,
-            request: None,
-            active: None,
-            resume: None,
-            last_transition: 0,
-        });
-        Ok(session)
+        Ok(Self {
+            routes: routes.into_iter().map(Rc::new).collect(),
+            startup,
+            ..Self::default()
+        })
     }
 
-    pub(super) fn startup(
+    /// A saved route may become invalid after the app changes its route table.
+    fn checked_path(&self, route: &Route) -> Option<String> {
+        route
+            .path()
+            .filter(|path| self.find(path).as_ref() == Some(route))
+    }
+
+    /// Use the same matching rules as generated destination helpers.
+    fn find(&self, path: &str) -> Option<Route> {
+        match_path(self.routes.iter().map(|spec| spec.pattern), path)
+    }
+
+    /// A fresh access decision is mandatory, including on resume.
+    fn check(
         &mut self,
-        path: Option<String>,
-    ) -> Result<Option<RouteRequest>, SessionError> {
-        let routing = self.routing.as_mut().ok_or(SessionError::InvalidRoute)?;
-        if routing.started {
+        route: Route,
+        path: String,
+        mode: NavigationMode,
+        resuming: bool,
+    ) -> Result<Option<Entry>, SessionError> {
+        let spec = self
+            .routes
+            .iter()
+            .find(|s| s.pattern == route.pattern())
+            .ok_or(SessionError::Configuration)?;
+        let mut history = History { path, mode };
+        let page = match (spec.access)(&route).map_err(|_| SessionError::Configuration)? {
+            AccessDecision::Allow => Some((spec.clone(), route)),
+            AccessDecision::Forbidden => None,
+            AccessDecision::SignInRequired => {
+                if resuming {
+                    // Keep the existing sign-in page and destination for another attempt.
+                    return Ok(None);
+                }
+                let login = self
+                    .routes
+                    .iter()
+                    .find(|s| s.sign_in)
+                    .ok_or(SessionError::Configuration)?;
+                let destination = Route::new(login.pattern, []);
+                if spec.sign_in || (login.access)(&destination).ok() != Some(AccessDecision::Allow)
+                {
+                    return Err(SessionError::Configuration);
+                }
+                self.resume = Some(route);
+                history.path = login.pattern.into();
+                if mode == NavigationMode::Traverse {
+                    history.mode = NavigationMode::Replace;
+                }
+                Some((login.clone(), destination))
+            }
+        };
+        let state = if page.is_some() {
+            RouteState::Page
+        } else {
+            RouteState::Forbidden
+        };
+        Ok(Some(Entry {
+            history,
+            state,
+            page,
+        }))
+    }
+
+    /// A malformed URL is rejected; a well-formed unknown path mounts the shell.
+    pub(super) fn url(
+        &mut self,
+        path: String,
+        mode: NavigationMode,
+    ) -> Result<Option<Entry>, SessionError> {
+        if !path.starts_with('/') || path.contains('\\') || path.chars().any(char::is_control) {
             return Err(SessionError::InvalidRoute);
         }
-        let request = if let Some(path) = path {
-            routing.url(&path, NavigationMode::Traverse)?
-        } else if let Some(saved) = routing.saved {
-            let result = Rc::new(Cell::new(None));
-            routing.resolving_saved = Some(result.clone());
-            self.page.start_bootstrap(move |context| async move {
-                result.set(Some(saved(context).await))
-            });
-            None
-        } else {
-            routing.url("/", NavigationMode::Traverse)?
-        };
-        routing.started = true;
-        Ok(request)
+        match self.find(&path) {
+            Some(route) => self.check(route, path, mode, false),
+            None => Ok(Some(Entry {
+                history: History { path, mode },
+                state: RouteState::NotFound,
+                page: None,
+            })),
+        }
     }
 
-    pub(super) fn commit(&mut self, id: u32) -> Result<RoutePage, SessionError> {
-        let routing = self
-            .routing
-            .as_mut()
-            .ok_or(SessionError::WrongRouteRequest)?;
-        if routing
-            .request
-            .as_ref()
-            .map(|entry| entry.request.request_id)
-            != Some(id)
-        {
-            return Err(SessionError::WrongRouteRequest);
+    /// A committed link supersedes saved-route work and any abandoned login.
+    pub(super) fn commit(&mut self, entry: &Entry) {
+        self.resolving = None;
+        self.startup = None;
+        self.on_sign_in = entry.page.as_ref().is_some_and(|(spec, _)| spec.sign_in);
+        if !self.on_sign_in {
+            self.resume = None;
         }
-        let entry = routing.request.take().expect("checked request ID");
-        let spec = entry.route.as_ref().and_then(|route| routing.spec(route));
-        if !spec.is_some_and(|spec| spec.sign_in) {
-            routing.resume = None;
-        }
-        routing.active = entry.route;
-        let route = routing.active.clone();
-        self.page.replace()?;
-        self.page.actions.clear();
-        self.page.load = None;
-        self.handlers.as_mut().expect("open session").clear();
-        if let Some((spec, route)) = spec.zip(route.as_ref()) {
-            self.surface_id = spec.surface_id;
-            self.surface_json = spec.surface_json;
-            if let Err(error) = (spec.configure)(self, route) {
-                // The host has changed history and cannot safely recover the old page.
-                self.close();
-                return Err(error);
+    }
+
+    /// Resolve navigation only after the bounded task pass ends.
+    pub(super) fn finish(&mut self, intent: Option<Intent>) -> Result<Option<Entry>, SessionError> {
+        let (route, mode, resuming) = match intent {
+            Some(Intent::Navigate(route, mode)) => (route, mode, false),
+            Some(Intent::Resume(fallback)) if self.on_sign_in => (
+                self.resume.clone().unwrap_or(fallback),
+                NavigationMode::Replace,
+                true,
+            ),
+            Some(Intent::Resume(_)) => return Err(SessionError::Configuration),
+            None => {
+                let Some(saved) = self.resolving.as_ref().and_then(|result| result.take()) else {
+                    return Ok(None);
+                };
+                if let Some(route) = saved
+                    && let Some(path) = self.checked_path(&route)
+                {
+                    return self.check(route, path, NavigationMode::Replace, false);
+                }
+                return self.url("/".into(), NavigationMode::Replace);
             }
+        };
+        let path = self
+            .checked_path(&route)
+            .ok_or(SessionError::Configuration)?;
+        self.check(route, path, mode, resuming)
+    }
+}
+
+impl TertiumAppSession {
+    /// Prefer an explicit link. Only a missing path may start a saved-route task.
+    pub(super) fn startup(&mut self, path: Option<String>) -> Result<Option<Entry>, SessionError> {
+        if let Some(path) = path {
+            return self.routing.url(path, NavigationMode::Replace);
         }
-        Ok(RoutePage {
-            path: entry.request.path,
-            pattern: route.as_ref().map(Route::pattern),
-            state: entry.state,
-            page: None, // Capture the snapshot after this event advances the sequence.
-        })
+        let Some(start) = self.routing.startup.take() else {
+            return self.routing.url("/".into(), NavigationMode::Replace);
+        };
+        let result = Rc::new(Cell::new(None));
+        self.routing.resolving = Some(result.clone());
+        let context = self.page.context.clone();
+        self.page.tasks.push(Box::pin(async move {
+            result.set(Some(start(context).await));
+        }));
+        Ok(None)
     }
 }

@@ -11,7 +11,6 @@
       { "id": "value", "component": "Text", "text": { "@path": "/value" } },
       { "id": "back", "component": "Button", "child": "back_label", "action": { "event": { "name": "back" } } },
       { "id": "back_label", "component": "Text", "text": { "@path": "/back" } }
-    ],
-    "dataModel": { "languageTag": "", "title": "", "id": "", "units": "", "value": "", "back": "" }
+    ]
   }
 }

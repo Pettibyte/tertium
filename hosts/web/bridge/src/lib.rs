@@ -1,89 +1,107 @@
-//! The Rust side of the Web boundary: WASM bindings for a Tertium app session.
-//!
-//! The boundary passes JSON text, because `wasm-bindgen` cannot move Rust
-//! structs across it, and every error becomes a JS `throw`. The bridge leaves
-//! route resolution to the session and browser history to the Web host.
+//! Bind the shared session codec to WASM. Only the browser owns JS callbacks.
 
-use tertium_session::TertiumAppSession;
+use std::sync::Arc;
+use tertium_session::{SessionError, TertiumAppSession};
 use wasm_bindgen::prelude::*;
 
-/// A [`TertiumAppSession`] that JavaScript can hold.
-///
-/// The newtype exists because `#[wasm-bindgen]` cannot be applied to a type from
-/// another crate. An app crate returns this from its exported open function.
-#[wasm_bindgen]
-pub struct WebAppSession(TertiumAppSession);
+// The single-threaded Web target posts a browser task, not a microtask. Resolve
+// the never-reused token on delivery so a queued wake cannot retain a session.
+#[wasm_bindgen(inline_js = "
+const callbacks = new Map();
+let next = 1;
+export function register(wake) {
+    if (typeof wake !== 'function' || next > 0xffffffff) throw new Error('Invalid wake registration');
+    const id = next++;
+    callbacks.set(id, wake);
+    return id;
+}
+export function post(id) { setTimeout(() => callbacks.get(id)?.(), 0); }
+export function unregister(id) { callbacks.delete(id); }
+export function randomId() {
+    const id = new Uint32Array(1);
+    do { crypto.getRandomValues(id); } while (!id[0]);
+    return id[0];
+}
+")]
+extern "C" {
+    #[wasm_bindgen(catch)]
+    fn register(wake: JsValue) -> Result<u32, JsValue>;
+    fn post(id: u32);
+    fn unregister(id: u32);
+    #[wasm_bindgen(catch, js_name = randomId)]
+    fn random_id() -> Result<u32, JsValue>;
+}
 
-// Lets an app crate convert with a plain `.into()` instead of naming the field.
-impl From<TertiumAppSession> for WebAppSession {
-    fn from(session: TertiumAppSession) -> Self {
-        Self(session)
-    }
+// Bind the browser global, not an export from the inline wake module.
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch, js_namespace = console)]
+    fn warn(message: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(catch, js_namespace = console, js_name = error)]
+    fn log_error(message: &str) -> Result<(), JsValue>;
+}
+
+// A replaced or unavailable console must not change the dispatch result.
+fn report(error: &SessionError, id: Option<u32>) {
+    error.report(id, |message| {
+        let _ = if id.is_none() || error.is_fatal() {
+            log_error(message)
+        } else {
+            warn(message)
+        };
+    });
+}
+
+/// An owned session and its browser wake registration. JS closes it before `free`.
+#[wasm_bindgen]
+pub struct WebAppSession {
+    session: TertiumAppSession,
+    registration: u32,
+}
+
+/// Register a deferred wake and open the generated application on this event loop.
+pub fn open(
+    wake: JsValue,
+    create: impl FnOnce(Arc<dyn Fn() + Send + Sync>) -> Result<TertiumAppSession, SessionError>,
+) -> Result<WebAppSession, String> {
+    // The WASM module's counters restart on reload. Give each tab a fresh identity.
+    let id = random_id().map_err(|_| "Cannot allocate a browser session ID")?;
+    let registration = register(wake).map_err(|_| "Cannot register the session wake callback")?;
+    let result = create(Arc::new(move || post(registration))).and_then(|mut session| {
+        session.set_session_id(id)?;
+        Ok(WebAppSession {
+            session,
+            registration,
+        })
+    });
+    result.map_err(|error| {
+        unregister(registration);
+        report(&error, None);
+        error.to_string()
+    })
 }
 
 #[wasm_bindgen]
 impl WebAppSession {
-    /// Legacy access to a single-page session's startup surface.
-    pub fn surface_json(&self) -> Result<String, String> {
-        self.0
-            .surface_json()
-            .map(str::to_owned)
-            .map_err(|err| err.to_string())
+    /// Identify the session before the host accepts its first batch.
+    pub fn session_id(&self) -> u32 {
+        self.session.session_id()
     }
 
-    /// Dispatch a legacy single-page action as JSON from an A2UI renderer.
-    ///
-    /// The text decodes into a [`tertium_session::Action`], so it must carry
-    /// exactly the `name`, `surfaceId`, `sourceComponentId`, and `context`
-    /// fields that `host.tsx` sends. The result is the resulting model patches
-    /// as JSON text; the host wraps each one in an `updateDataModel` message.
-    /// A failure on either side throws in JS.
-    pub fn dispatch_json(&mut self, json: &str) -> Result<String, String> {
-        let action = serde_json::from_str(json).map_err(|err| err.to_string())?;
-        let updates = self.0.dispatch(action).map_err(|err| err.to_string())?;
-        serde_json::to_string(&updates).map_err(|err| err.to_string())
+    /// Return one batch, `undefined` for a rejected input, or throw on a fatal fault.
+    pub fn dispatch_event_json(&mut self, json: &str) -> Result<Option<String>, String> {
+        match self.session.dispatch_json(json).inspect_err(|error| {
+            report(error, Some(self.session.session_id()));
+        }) {
+            Ok(batch) => Ok(Some(batch)),
+            Err(error) if !error.is_fatal() => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
     }
 
-    /// Provide the host's session ID before the first event.
-    pub fn set_session_id(&mut self, id: u32) -> Result<(), String> {
-        self.0.set_session_id(id).map_err(|err| err.to_string())
-    }
-
-    /// Export the active page without initiating work. A routed session must commit a page first.
-    pub fn snapshot_json(&self) -> Result<String, String> {
-        let snapshot = self.0.snapshot().map_err(|err| err.to_string())?;
-        serde_json::to_string(&snapshot).map_err(|err| err.to_string())
-    }
-
-    /// Dispatch one ordered event and return its batch as JSON.
-    ///
-    /// Startup and navigation can yield a route request. The Web host must apply
-    /// the history change and report its commit through this same entry point.
-    /// Only the commit batch can supply a new page to render.
-    pub fn dispatch_event_json(&mut self, json: &str) -> Result<String, String> {
-        let event: tertium_session::Event =
-            serde_json::from_str(json).map_err(|err| err.to_string())?;
-        let batch = self.0.dispatch_event(event).map_err(|err| err.to_string())?;
-        serde_json::to_string(&batch).map_err(|err| err.to_string())
-    }
-
-    /// Recover the active page and interrupt skipped requests. Route commits cannot be replayed.
-    pub fn recover_json(&mut self, watermark: u32) -> Result<String, String> {
-        let snapshot = self.0.recover(watermark).map_err(|err| err.to_string())?;
-        serde_json::to_string(&snapshot).map_err(|err| err.to_string())
-    }
-
-    /// Reopen a page for lifecycle tests without changing browser history.
-    pub fn reopen_json(&mut self) -> Result<String, String> {
-        let snapshot = self.0.reopen().map_err(|err| err.to_string())?;
-        serde_json::to_string(&snapshot).map_err(|err| err.to_string())
-    }
-
-    /// Close the session, so later dispatches are refused.
-    ///
-    /// This does not free the WASM object. JS owns that lifetime and must call
-    /// the generated `free()` after `close()`; `host.tsx` does both.
+    /// Invalidate queued browser callbacks before dropping the app's work.
     pub fn close(&mut self) {
-        self.0.close();
+        unregister(self.registration);
+        self.session.close();
     }
 }

@@ -108,24 +108,35 @@ final class ApprovalUITests: XCTestCase {
     }
 
     @MainActor
-    func testRecoveryAndForegroundKeepDraft() {
-        // Drop one real Rust batch. The next action can recover state but cannot replay its save.
-        let app = approval(path: "/approvals", options: ["--tertium-simulator-drop-action", "save_filter"])
+    func testGapStopsBeforeWriting() {
+        // A bad sequence must stop the host before the storage adapter starts.
+        let app = approval(path: "/approvals", options: ["--tertium-simulator-gap", "save_filter"])
         let filter = app.textFields.firstMatch
         expect("Approvals loaded.", app: app)
         button("Forget saved filter", app: app).tap()
         expect("Saved filter removed.", app: app)
         replace(filter, with: "slow")
         button("Save filter", app: app).tap()
-        button("Refresh", app: app).tap()
-        expect("Could not save the filter.", app: app)
-        XCTAssertEqual(filter.value as? String, "slow")
-        XCTAssertFalse(app.staticTexts["host-error"].exists)
-        capture("06-recovered-draft", app: app)
+        XCTAssertTrue(app.staticTexts["host-error"].waitForExistence(timeout: 5))
+        XCTAssertFalse(button("Refresh", app: app).exists)
+        capture("06-stopped-before-write", app: app)
+        button("Restart", app: app).tap()
+        expect("Approvals loaded.", app: app)
+        XCTAssertNotEqual(filter.value as? String, "slow")
+    }
 
+    @MainActor
+    func testForegroundKeepsDraft() {
         // A foreground transition must not replace the active page or its renderer model.
+        let app = approval(path: "/approvals")
+        expect("Approvals loaded.", app: app)
+        let filter = app.textFields.firstMatch
+        button("Forget saved filter", app: app).tap()
+        expect("Saved filter removed.", app: app)
+        replace(filter, with: "slow")
         XCUIDevice.shared.press(.home)
         app.activate()
+        expect("Back in approvals. Select Refresh to check for changes.", app: app)
         XCTAssertEqual(filter.value as? String, "slow")
         app.terminate()
         app.launch()

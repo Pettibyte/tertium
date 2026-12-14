@@ -25,22 +25,20 @@ fn run() -> Result<(), String> {
     let cwd = env::current_dir().map_err(|err| err.to_string())?;
     match args.as_slice() {
         ["new", name] => generate::starter(&cwd, name),
-        ["build", "ios"] => {
-            // Use the same offline screen checks before compiling for Simulator.
-            let project = discover(&cwd)?;
-            if !project.targets.iter().any(|target| target == "ios") {
-                return Err("ios is not a selected target".into());
-            }
-            let contracts = generate::contracts(&cwd, &project)?;
-            let screens = check(&project, &contracts)?;
-            generate::build_ios(&cwd, &project, &screens)
-        }
-        ["check"] | ["build", "web"] | ["dev", "web"] => {
+        ["check"] | ["build", "web" | "ios"] | ["dev", "web"] => {
+            // Every target and the app's Rust tests use the same checked registry.
             let dev = args[0] == "dev";
-            let project = discover(&cwd)?;
-            let initial = dev.then(|| source_snapshot(&project));
-            let contracts = generate::contracts(&cwd, &project)?;
+            let mut project = discover(&cwd)?;
+            let contracts = generate::contracts(&cwd, &mut project)?;
             let screens = check(&project, &contracts)?;
+            generate::registry(&project, &screens)?;
+            let initial = dev.then(|| source_snapshot(&project));
+            if args == ["build", "ios"] {
+                if !project.targets.iter().any(|target| target == "ios") {
+                    return Err("ios is not a selected target".into());
+                }
+                return generate::build_ios(&cwd, &project);
+            }
             if args == ["check"] {
                 println!("Checked {} screen(s)", screens.len());
                 return Ok(());
@@ -67,21 +65,21 @@ fn run() -> Result<(), String> {
     }
 }
 
-// Contract extraction returns one entry per page in discovery order.
-fn check(project: &Project, contracts: &[Value]) -> Result<Vec<Value>, String> {
+// The helper checks the complete set of keys before any route lookup.
+fn check(project: &Project, contracts: &generate::Contracts) -> Result<Vec<Value>, String> {
     validate_access(project, contracts)?;
     project
         .pages
         .iter()
-        .zip(contracts)
-        .map(|(page, contract)| read_screen(project, page, contract))
+        .map(|page| read_screen(project, page, &contracts[&page.route]))
         .collect()
 }
 
-fn validate_access(project: &Project, contracts: &[Value]) -> Result<(), String> {
+fn validate_access(project: &Project, contracts: &generate::Contracts) -> Result<(), String> {
     let mut sign_in: Option<&Page> = None;
     let mut protected: Option<&Page> = None;
-    for (page, contract) in project.pages.iter().zip(contracts) {
+    for page in &project.pages {
+        let contract = &contracts[&page.route];
         if contract["access"] == "authenticated" {
             protected.get_or_insert(page);
             if contract["accessHook"] != true {
@@ -134,8 +132,8 @@ fn read_screen(project: &Project, page: &Page, contract: &Value) -> Result<Value
 fn preview(
     root: &Path,
     web: &Path,
-    project: Project,
-    mut contracts: Vec<Value>,
+    mut project: Project,
+    mut contracts: generate::Contracts,
     mut compiled: Vec<Value>,
     mut last: SourceSnapshot,
 ) -> Result<(), String> {
@@ -192,7 +190,7 @@ fn preview(
             {
                 return Err("Control catalog changed. Restart preview".into());
             }
-            let candidate = discover(root)?;
+            let mut candidate = discover(root)?;
             if candidate
                 .pages
                 .iter()
@@ -203,10 +201,21 @@ fn preview(
             }
             let screens = if needs_rebuild {
                 // Leave this flag set after an error so the next edit retries the rebuild.
-                let metadata = generate::contracts(root, &candidate)?;
+                let metadata = generate::contracts(root, &mut candidate)?;
+                if generate::web_packages(&candidate)? != generate::web_packages(&project)?
+                    || source_snapshot(&candidate) != last
+                {
+                    return Err(
+                        "Control packages or sources changed during compilation. Restart preview"
+                            .into(),
+                    );
+                }
                 let screens = check(&candidate, &metadata)?;
-                generate::wasm(root, web, &candidate, &screens)?;
+                generate::registry(&candidate, &screens)?;
+                generate::wasm(root, web)?;
                 compiled = screens.clone();
+                // Subsequent screen-only edits must use the new Rust binding descriptors.
+                project = candidate;
                 contracts = metadata;
                 needs_rebuild = false;
                 screens
@@ -216,11 +225,11 @@ fn preview(
                     if generate::wire_signature(&project, page, bundle)?
                         != generate::wire_signature(&project, page, screen)?
                     {
-                        return Err(format!(
-                            "{}: action sources or surface ID changed for {}. Restart preview",
-                            page.screen.display(),
-                            page.route
-                        ));
+                        // Only changed wiring requires a new Rust artifact.
+                        generate::registry(&project, &screens)?;
+                        generate::wasm(root, web)?;
+                        compiled = screens.clone();
+                        break;
                     }
                 }
                 screens

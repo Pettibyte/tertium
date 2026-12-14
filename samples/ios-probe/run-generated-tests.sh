@@ -28,7 +28,7 @@ cli="$root/target/debug/ttm"
 (cd "$scratch"; "$cli" new example)
 app="$scratch/example"
 printf '%s\n' '{"name":"iOS starter","targets":["ios"],"ios":{"bundleId":"org.tertium.generated-check"}}' > "$app/tertium.json"
-python3 samples/ios-probe/ProbeTests/extend-starter.py "$app"
+python3 tests/extend-starter.py "$app"
 
 # All tests use the installed CLI products on the selected simulator, not the probe app.
 xcrun simctl bootstatus "$device" -b

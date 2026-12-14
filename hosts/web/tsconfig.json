@@ -8,5 +8,5 @@
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "tests", "playwright.config.ts", "../../samples/validation-form/web.ts"]
+  "include": ["src", "tests", "playwright.config.ts"]
 }

@@ -3,11 +3,13 @@ members = [
     "crates/tertium",
     "crates/tertium-cli",
     "crates/tertium-compiler",
+    "crates/tertium-control-macros",
+    "crates/tertium-controls",
+    "crates/rating-controls",
     "crates/tertium-macros",
     "crates/tertium-session",
     "hosts/ios/bridge",
     "hosts/web/bridge",
-    "samples/validation-form",
 ]
 resolver = "3"
 

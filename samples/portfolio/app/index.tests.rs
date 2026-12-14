@@ -1,71 +1,108 @@
-//! Exercise controller updates and typed navigation over the session boundary.
+//! Exercise the generated session and inspect only its renderer messages.
 
 use super::*;
-use tertium::{APP_SESSION_VERSION, RouteSpec, TertiumAppSession};
-use tertium_session::{Batch, Event};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tertium_session::{Batch, Event, SessionError, TertiumAppSession};
 
-const SURFACE: &str = "portfolio";
+struct Host {
+    session: TertiumAppSession,
+    page: u32,
+    surface: &'static str,
+}
 
-fn session() -> TertiumAppSession {
-    Locale::English.activate();
-    let mut session =
-        TertiumAppSession::open(APP_SESSION_VERSION, SURFACE, include_str!("index.t.json"))
+impl Host {
+    /// Start a real app with a no-op wake registration. All portfolio actions are synchronous.
+    fn open() -> Self {
+        let mut session = crate::__tertium_open_compiled_session(Arc::new(|| {})).unwrap();
+        let start = session
+            .dispatch_event(Event::Startup {
+                path: Some("/".into()),
+                foreground: true,
+            })
             .unwrap();
-    __tertium_configure(&mut session).unwrap();
-    for (action, source) in [
-        ("remove_holding", "grid"),
-        ("january", "january"),
-        ("late_january", "late"),
-        ("february", "february"),
-        ("validate", "validate"),
-        ("apply_language", "apply_language"),
-    ] {
-        __tertium_register(&mut session, action, source).unwrap();
+        let seed = &start.messages[1]["updateDataModel"]["value"];
+        assert_eq!(seed["language"], json!(["en-US"]));
+        for private in ["validation_code", "hidden", "range", "languageTag"] {
+            assert!(seed.get(private).is_none());
+        }
+        let mut host = Self {
+            session,
+            page: 0,
+            surface: "",
+        };
+        assert_eq!(host.attach(start).language_tag.as_deref(), Some("en-US"));
+        host
     }
-    attach(&mut session);
-    session
-}
 
-fn attach(session: &mut TertiumAppSession) {
-    session
-        .dispatch_event(Event::Attached {
-            page_instance_id: session.snapshot().unwrap().page_instance_id,
+    /// Follow the mount rather than assuming a page ID.
+    fn attach(&mut self, batch: Batch) -> Batch {
+        let mount = batch.mount.unwrap();
+        self.page = mount.page_instance_id.unwrap();
+        self.surface = mount.surface_id.unwrap();
+        self.session
+            .dispatch_event(Event::Attached {
+                page_instance_id: self.page,
+            })
+            .unwrap()
+    }
+
+    /// Let the generated handler check the source and payload.
+    fn action(&mut self, name: &str, source: &str, context: Value) -> Result<Batch, SessionError> {
+        self.session.dispatch_event(Event::Action {
+            page_instance_id: self.page,
+            name: name.into(),
+            surface_id: self.surface.into(),
+            source_component_id: source.into(),
+            context,
         })
-        .unwrap();
+    }
+
+    /// Submit the picker draft as the browser would.
+    fn german(&mut self) -> Batch {
+        self.action(
+            "apply_language",
+            "apply_language",
+            json!({"language": ["de-DE"]}),
+        )
+        .unwrap()
+    }
 }
 
-fn dispatch(
-    session: &mut TertiumAppSession,
-    name: &str,
-    source: &str,
-    context: tertium::Value,
-) -> Result<Batch, tertium_session::SessionError> {
-    session.dispatch_event(Event::Action {
-        page_instance_id: session.snapshot().unwrap().page_instance_id,
-        name: name.into(),
-        surface_id: SURFACE.into(),
-        source_component_id: source.into(),
-        context,
-    })
+/// Read one structured A2UI field update, never a reconstructed baseline.
+fn field<'a>(batch: &'a Batch, path: &str) -> &'a Value {
+    let update = batch
+        .messages
+        .iter()
+        .map(|m| &m["updateDataModel"])
+        .find(|u| u["path"] == path)
+        .unwrap();
+    &update["value"]
 }
 
 #[test]
 fn range_updates_plot_summary_and_list_together() {
-    let mut session = session();
+    let mut host = Host::open();
+    // January is already visible. Re-selecting it publishes nothing.
+    assert!(
+        host.action("january", "january", json!({}))
+            .unwrap()
+            .messages
+            .is_empty()
+    );
     for (action, source, expected_days, expected_summary) in [
+        ("late_january", "late", &[12, 18, 25][..], "3 observations"),
+        ("february", "february", &[][..], "No observations"),
         (
             "january",
             "january",
             &[2, 7, 12, 18, 25][..],
             "5 observations",
         ),
-        ("late_january", "late", &[12, 18, 25][..], "3 observations"),
-        ("february", "february", &[][..], "No observations"),
     ] {
-        let batch = dispatch(&mut session, action, source, json!({})).unwrap();
-        assert_eq!(batch.updates.len(), 2);
-        assert_eq!(batch.updates[1].patch.path, "/performance");
-        let view = &batch.updates[1].patch.value;
+        let batch = host.action(action, source, json!({})).unwrap();
+        assert_eq!(batch.messages.len(), 1);
+        let view = field(&batch, "/performance");
         assert!(
             view["summary"]
                 .as_str()
@@ -89,104 +126,76 @@ fn range_updates_plot_summary_and_list_together() {
 
 #[test]
 fn locale_reformats_current_views_and_error_without_replacing_drafts() {
-    let mut session = session();
+    let mut host = Host::open();
+    // Both checks run before the first successful removal.
+    let row = json!({"row_id": "harbor-bonds"});
     assert!(
-        dispatch(
-            &mut session,
-            "remove_holding",
-            "validate",
-            json!({"row_id": "harbor-bonds"})
-        )
-        .is_err()
+        host.action("remove_holding", "validate", row.clone())
+            .is_err()
     );
-    assert!(dispatch(&mut session, "remove_holding", "grid", json!({"row_id": 1})).is_err());
-    let removed = dispatch(
-        &mut session,
-        "remove_holding",
-        "grid",
-        json!({"row_id": "harbor-bonds"}),
-    )
-    .unwrap();
-    assert_eq!(
-        removed.updates[0].patch.value["rows"][0]["id"],
-        "northwind-index"
+    assert!(
+        host.action("remove_holding", "grid", json!({"row_id": 1}))
+            .is_err()
     );
-    dispatch(&mut session, "late_january", "late", json!({})).unwrap();
-    dispatch(
-        &mut session,
-        "validate",
-        "validate",
-        json!({"note": "draft"}),
-    )
-    .unwrap();
-    let switched = dispatch(
-        &mut session,
-        "apply_language",
-        "apply_language",
-        json!({"language": ["de-DE"]}),
-    )
-    .unwrap();
-    assert!(switched.updates.iter().all(|patch| !matches!(
-        patch.patch.path.as_str(),
-        "/note" | "/language" | "/validation_code"
-    )));
-    let model = session.snapshot().unwrap().model;
-    assert_eq!(model["languageTag"], "de-DE");
-    assert_eq!(model["validation_code"], "too_short");
+    let removed = host.action("remove_holding", "grid", row).unwrap();
+    assert_eq!(field(&removed, "/grid")["rows"][0]["id"], "northwind-index");
+    host.action("late_january", "late", json!({})).unwrap();
+    let validation = host
+        .action("validate", "validate", json!({"note": "draft"}))
+        .unwrap();
+    assert_eq!(validation.messages.len(), 1);
     assert_eq!(
-        model["validation_message"],
+        field(&validation, "/validation_message"),
+        "Enter at least six characters."
+    );
+    let switched = host.german();
+    assert_eq!(switched.language_tag.as_deref(), Some("de-DE"));
+    assert_eq!(
+        switched
+            .messages
+            .iter()
+            .map(|m| m["updateDataModel"]["path"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["/labels", "/grid", "/performance", "/validation_message"]
+    );
+    assert_eq!(
+        field(&switched, "/validation_message"),
         "Geben Sie mindestens sechs Zeichen ein."
     );
-    let rows = model["grid"]["rows"].as_array().unwrap();
+    let rows = field(&switched, "/grid")["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["cells"][1]["text"], "84.506,25\u{a0}$");
     assert_eq!(
-        model["performance"]["rows"][0]["label"],
+        field(&switched, "/performance")["rows"][0]["label"],
         "12.01.2025: 103.329,50\u{a0}$"
     );
-    Locale::English.activate();
 }
 
 #[test]
-fn open_holding_requests_typed_detail_route() {
-    static ROUTES: &[RouteSpec] = &[
-        RouteSpec {
-            pattern: "/",
-            sign_in: false,
-            access: __tertium_access,
-            surface_id: SURFACE,
-            surface_json: include_str!("index.t.json"),
-            configure: |session, route| {
-                __tertium_configure_route(session, &[("open_holding", "grid")], route)
-            },
-        },
-        RouteSpec {
-            pattern: "/holdings/[holdingId]",
-            sign_in: false,
-            access: |_| Ok(tertium::AccessDecision::Allow),
-            surface_id: "holding_detail",
-            surface_json: include_str!("holdings/[holdingId].t.json"),
-            configure: |_, _| Ok(()),
-        },
-    ];
-    let mut session = TertiumAppSession::open_routed(APP_SESSION_VERSION, ROUTES, None).unwrap();
-    let start = session
-        .dispatch_event(Event::Startup {
-            path: Some("/".into()),
-        })
-        .unwrap();
-    session
-        .dispatch_event(Event::RouteCommit {
-            request_id: start.route_request.unwrap().request_id,
-        })
-        .unwrap();
-    attach(&mut session);
-    let batch = dispatch(
-        &mut session,
-        "open_holding",
-        "grid",
-        json!({"row_id": "harbor-bonds"}),
-    )
-    .unwrap();
-    assert_eq!(batch.route_request.unwrap().path, "/holdings/harbor-bonds");
+fn typed_navigation_keeps_language_only_in_the_current_session() {
+    let mut first = Host::open();
+    let mut second = Host::open();
+    first.german();
+    // Each session opens the same typed route on this thread.
+    for (host, tag, heading) in [
+        (&mut first, "de-DE", "Anteile: 275"),
+        (&mut second, "en-US", "Units: 275"),
+    ] {
+        let detail = host
+            .action("open_holding", "grid", json!({"row_id": "harbor-bonds"}))
+            .unwrap();
+        assert_eq!(
+            detail.history.as_ref().unwrap().path,
+            "/holdings/harbor-bonds"
+        );
+        let record = host.attach(detail);
+        assert_eq!(record.language_tag.as_deref(), Some(tag));
+        assert_eq!(field(&record, "/units"), heading);
+    }
+    let back = first.action("back", "back", json!({})).unwrap();
+    let list = first.attach(back);
+    assert_eq!(field(&list, "/language"), &json!(["de-DE"]));
+    assert_eq!(field(&list, "/labels")["title"], "Depotübersicht");
+    first.session.close();
+    Host::open(); // A new session must start in English.
 }

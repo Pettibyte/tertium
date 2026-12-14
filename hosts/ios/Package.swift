@@ -14,7 +14,11 @@ let package = Package(
             dependencies: [
                 .product(name: "A2UISwiftCore", package: "a2ui"),
                 .product(name: "BasicCatalog", package: "a2ui")
-            ]
+            ],
+            path: ".",
+            exclude: ["bridge", "README.md", "Sources/ControlRegistry.swift", "Sources/GeneratedApp.swift",
+                      "Sources/HostRequests.swift", "Sources/NativeSession.swift", "Sources/NativeTheme.swift"],
+            sources: ["Sources/SessionEvents.swift", "Tests/RendererIntakeTests"]
         )
     ]
 )

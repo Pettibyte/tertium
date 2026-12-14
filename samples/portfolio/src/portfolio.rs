@@ -1,7 +1,8 @@
 //! Raw holdings and daily values. Convert them to display values only at the view boundary.
 
-use crate::locale::Locale;
+use crate::{controls::Point, locale::Locale};
 use tertium::{PageModel, serde::Serialize};
+use tertium_controls::{Cell, Field, Grid, Row};
 
 pub(crate) struct Holding {
     pub id: &'static str,
@@ -25,45 +26,18 @@ pub(crate) const HOLDINGS: &[Holding] = &[
     },
 ];
 
-#[derive(PageModel, Serialize)]
-#[serde(crate = "tertium::serde")]
-pub(crate) struct Grid {
-    title: String,
-    fields: Vec<Field>,
-    rows: Vec<Row>,
-}
-
-#[derive(PageModel, Serialize)]
-#[serde(crate = "tertium::serde")]
-struct Field {
-    id: String,
-    label: String,
-    summary: bool,
-}
-
-#[derive(PageModel, Serialize)]
-#[serde(crate = "tertium::serde")]
-struct Row {
-    id: String,
-    label: String,
-    cells: Vec<Cell>,
-}
-
-#[derive(PageModel, Serialize)]
-#[serde(crate = "tertium::serde")]
-struct Cell {
-    field_id: String,
-    text: String,
-}
+/// Use the same column name on the grid and the detail page.
 
 pub(crate) fn units_label(locale: Locale) -> &'static str {
     locale.text("Units", "Anteile")
 }
 
+/// Name the market value on both pages.
 pub(crate) fn value_label(locale: Locale) -> &'static str {
     locale.text("Market value", "Marktwert")
 }
 
+/// Format visible holdings for the shared data grid.
 pub(crate) fn grid(locale: Locale, hidden: &[String]) -> Grid {
     let fields = [
         ("units", units_label(locale), false),
@@ -107,30 +81,16 @@ const SERIES: &[(u8, u32)] = &[
     (25, 11185515),
 ];
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) enum Range {
+    #[default]
     January,
     JanuaryLate,
     February,
 }
 
 impl Range {
-    pub(crate) fn from_id(id: &str) -> Self {
-        match id {
-            "late" => Self::JanuaryLate,
-            "february" => Self::February,
-            _ => Self::January,
-        }
-    }
-
-    pub(crate) fn id(self) -> &'static str {
-        match self {
-            Self::January => "january",
-            Self::JanuaryLate => "late",
-            Self::February => "february",
-        }
-    }
-
+    /// Select the fixture slice without copying the series.
     fn values(self) -> &'static [(u8, u32)] {
         match self {
             Self::January => SERIES,
@@ -140,20 +100,13 @@ impl Range {
     }
 }
 
-#[derive(PageModel, Serialize)]
-#[serde(crate = "tertium::serde")]
-pub(crate) struct Point {
-    x: f64,
-    y: f64,
-}
-
-#[derive(PageModel, Serialize)]
+#[derive(Clone, PartialEq, PageModel, Serialize)]
 #[serde(crate = "tertium::serde")]
 pub(crate) struct Reading {
     label: String,
 }
 
-#[derive(PageModel, Serialize)]
+#[derive(Clone, PartialEq, PageModel, Serialize)]
 #[serde(crate = "tertium::serde")]
 pub(crate) struct Performance {
     points: Vec<Point>,
@@ -161,6 +114,7 @@ pub(crate) struct Performance {
     summary: String,
 }
 
+/// Derive the plot and accessible readings from the same observations.
 pub(crate) fn performance(locale: Locale, range: Range) -> Performance {
     let values = range.values();
     let points = values

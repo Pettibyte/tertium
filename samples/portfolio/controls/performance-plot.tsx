@@ -2,6 +2,7 @@
 import { createComponentImplementation } from '@a2ui/react';
 import { DataBindingSchema } from '@a2ui/web_core/v1_0';
 import { z } from 'zod';
+import './performance-plot.css';
 
 const seriesModel = z.array(z.object({ x: z.number().finite(), y: z.number().finite() }));
 const WIDTH = 640;
@@ -16,8 +17,8 @@ function fraction(value: number, min: number, max: number): number {
   return (value - min) / span;
 }
 
-/** Register this entry in the built-in Tertium catalog. Points connect in model order. */
-export const performancePlot = createComponentImplementation({
+/** Connect portfolio points in model order. */
+export default createComponentImplementation({
   name: 'PerformancePlot',
   schema: z.object({ points: DataBindingSchema }),
 }, ({ props }) => {

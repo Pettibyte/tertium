@@ -65,6 +65,13 @@ fn starter_checks_and_rejects_a_bad_binding() {
     }
     success(cli(&app, &["check"]));
     assert!(app.join(".tertium/routes.json").is_file());
+    // A host upgrade may leave a stale registry on disk. The helper must not load it.
+    let registry = app.join(".tertium/registry.rs");
+    fs::write(&registry, "compile_error!(\"obsolete host\");").unwrap();
+    success(cli(&app, &["check"]));
+    let refreshed = fs::read_to_string(registry).unwrap();
+    assert!(refreshed.contains("__tertium_open_compiled_session"));
+    assert!(!refreshed.contains("obsolete host"));
     exercise_destinations(&app);
     let path = app.join("app/index.t.json");
     let screen = fs::read_to_string(&path).unwrap();
@@ -92,6 +99,35 @@ fn ios_starter_contract_check_needs_no_xcode() {
     .unwrap();
     success(cli(&app, &["check"]));
     assert!(!app.join(".tertium/hosts/ios").exists());
+    // A same-version bridge from another checkout must fail before Xcode is required.
+    let other = parent.0.join("foreign");
+    fs::create_dir_all(other.join("src")).unwrap();
+    fs::write(other.join("src/lib.rs"), "").unwrap();
+    fs::write(
+        other.join("Cargo.toml"),
+        format!(
+            "[package]\nname='tertium-ios-bridge'\nversion='{}'\nedition='2024'\n",
+            env!("CARGO_PKG_VERSION")
+        ),
+    )
+    .unwrap();
+    let manifest = app.join("Cargo.toml");
+    let source = fs::read_to_string(&manifest).unwrap();
+    let old = source
+        .lines()
+        .find(|line| line.starts_with("tertium-ios-bridge ="))
+        .unwrap();
+    fs::write(
+        manifest,
+        source.replace(old, "tertium-ios-bridge = { path = '../foreign' }"),
+    )
+    .unwrap();
+    let failure = cli(&app, &["check"]);
+    let error = String::from_utf8_lossy(&failure.stderr);
+    assert!(
+        !failure.status.success() && error.contains("Mixed Tertium build: tertium-ios-bridge"),
+        "{error}"
+    );
 }
 
 fn exercise_destinations(app: &std::path::Path) {

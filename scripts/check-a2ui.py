@@ -45,7 +45,7 @@ def main():
         )
 
     validator("catalog_definition").validate(catalog)
-    surface = load_json(SAMPLE / "app/index.t.json")
+    surface = load_json(SAMPLE / "fixtures/surface.json")
     if surface["createSurface"]["catalogId"] != catalog["catalogId"]:
         raise SystemExit("The sample must select the pinned Basic Catalog.")
     validator("agent_to_renderer_list").validate([

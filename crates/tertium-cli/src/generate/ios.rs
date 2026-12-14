@@ -1,21 +1,18 @@
 //! Generate a Simulator app from the same checked registry as the Web host.
 
-use super::{CHECKOUT, app_rust, command, write};
-use serde_json::Value;
-use std::{fs, path::Path};
-use tertium_compiler::Project;
+use super::{CHECKOUT, command, write};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, fs, path::Path};
+use tertium_compiler::{ControlPackage, Project};
 
 /// Build an iOS Simulator app. Device signing is a separate gate.
-pub(crate) fn build(root: &Path, project: &Project, screens: &[Value]) -> Result<(), String> {
+pub(crate) fn build(root: &Path, project: &Project) -> Result<(), String> {
     // Refuse features that the first native host cannot deliver yet.
     let Some(bundle_id) = project.ios_bundle_id.as_deref() else {
         return Err("tertium.json needs ios.bundleId".into());
     };
     if !project.pages.iter().any(|page| page.route == "/") {
         return Err("the iOS build needs an index page at /".into());
-    }
-    if !project.controls.is_empty() {
-        return Err("the iOS Simulator build does not yet support app control packages".into());
     }
     let apple_id = std::env::var("TERTIUM_APPLE_APPLICATION_IDENTIFIER").ok();
     let links = link_files(project, bundle_id, apple_id.as_deref())?;
@@ -31,15 +28,14 @@ pub(crate) fn build(root: &Path, project: &Project, screens: &[Value]) -> Result
     let ios = generated.join("hosts/ios");
     let xcode_project = "TertiumApp.xcodeproj";
     let checked = Path::new(CHECKOUT).join("hosts/ios");
-    // Copy reusable host sources unchanged. Only the Rust registry is app-specific.
+    // Keep the generic host independent of package names and paths.
     for (source, output) in [
         ("Sources/GeneratedApp.swift", "GeneratedApp.swift"),
         ("Sources/NativeSession.swift", "NativeSession.swift"),
         ("Sources/SessionEvents.swift", "SessionEvents.swift"),
-        ("Sources/TertiumControls.swift", "TertiumControls.swift"),
+        ("Sources/ControlRegistry.swift", "ControlRegistry.swift"),
         ("Sources/HostRequests.swift", "HostRequests.swift"),
         ("Sources/NativeTheme.swift", "NativeTheme.swift"),
-        ("Sources/PortfolioControls.swift", "PortfolioControls.swift"),
         ("bridge/tertium_ios.h", "tertium_ios.h"),
         (
             "Package.resolved",
@@ -51,10 +47,7 @@ pub(crate) fn build(root: &Path, project: &Project, screens: &[Value]) -> Result
             fs::read_to_string(&source).map_err(|err| format!("{}: {err}", source.display()))?;
         write(&ios.join(output), &bytes)?;
     }
-    write(
-        &ios.join("tertium-catalog.json"),
-        include_str!("../../../../catalogs/tertium/v1/catalog.json"),
-    )?;
+    let project_file = controls(&ios, &project.controls)?;
     write(
         &ios.join("tertium-drawer.json"),
         &serde_json::to_string(&project.drawer).map_err(|err| err.to_string())?,
@@ -65,9 +58,8 @@ pub(crate) fn build(root: &Path, project: &Project, screens: &[Value]) -> Result
     )?;
     write(
         &ios.join(xcode_project).join("project.pbxproj"),
-        include_str!("../../templates/ios/project.pbxproj"),
+        &project_file,
     )?;
-    app_rust(&generated, project, Some(screens))?;
 
     // Keep the native archive out of the host build and use the host's Simulator architecture.
     let cargo_dir = ios.join("rust");
@@ -149,6 +141,138 @@ pub(crate) fn build(root: &Path, project: &Project, screens: &[Value]) -> Result
     Ok(())
 }
 
+// Swift validates each component as a standalone schema. Its node resolver also
+// needs nested properties inline to produce live bindings, not raw dictionaries.
+fn inline_local_refs(
+    node: &mut Value,
+    catalog: &Value,
+    stack: &mut Vec<String>,
+) -> Result<(), String> {
+    if let Some(pointer) = node
+        .get("$ref")
+        .and_then(Value::as_str)
+        .and_then(|s| s.strip_prefix('#'))
+    {
+        // Only inline the generator's pure local references. Keep upstream A2UI
+        // references intact: the SDK uses those to identify DynamicString etc.
+        if node.as_object().unwrap().len() != 1 || stack.iter().any(|p| p == pointer) {
+            return Err(format!(
+                "unsupported or recursive iOS schema reference #{pointer}"
+            ));
+        }
+        let resolved = catalog
+            .pointer(pointer)
+            .ok_or_else(|| format!("missing iOS schema reference #{pointer}"))?;
+        stack.push(pointer.to_owned());
+        *node = resolved.clone();
+        inline_local_refs(node, catalog, stack)?;
+        stack.pop();
+    } else {
+        match node {
+            Value::Object(fields) => {
+                for field in fields.values_mut() {
+                    inline_local_refs(field, catalog, stack)?;
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    inline_local_refs(item, catalog, stack)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+// Each package file declares a view factory named after its Swift file stem. Keep
+// arbitrary catalog names in JSON and emit only validated identifiers into Swift.
+fn controls(ios: &Path, packages: &[ControlPackage]) -> Result<String, String> {
+    let mut catalogs = Vec::new();
+    let mut sources = BTreeMap::new();
+    let mut factories = Vec::new();
+    let mut objects = String::new();
+    let mut references = String::new();
+    let mut builds = String::new();
+    for package in packages {
+        let path = &package.catalog_path;
+        let mut catalog: Value = serde_json::from_slice(
+            &fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?,
+        )
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+        let mut components = catalog["components"].clone();
+        inline_local_refs(&mut components, &catalog, &mut Vec::new())?;
+        catalog["components"] = components;
+        let mut entries = BTreeMap::new();
+        for (name, component) in &package.components {
+            let source = component.implementations.get("ios").ok_or_else(|| {
+                format!(
+                    "{}: {name} needs an iOS Swift implementation",
+                    package.catalog_id
+                )
+            })?;
+            let stem = source
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            if source.extension().and_then(|s| s.to_str()) != Some("swift")
+                || !stem.starts_with(|c: char| c.is_ascii_alphabetic())
+                || !stem.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            {
+                return Err(format!(
+                    "{}: expected a Swift factory file such as Controls.swift",
+                    source.display()
+                ));
+            }
+            if let Some((previous, index)) = sources.get(stem) {
+                if previous != &source {
+                    return Err(format!("duplicate Swift factory {stem}"));
+                }
+                entries.insert(name, *index);
+                continue;
+            }
+            // Copy once and give each compilation unit a unique, generated Xcode name.
+            let index = factories.len();
+            sources.insert(stem, (source, index));
+            entries.insert(name, index);
+            factories.push(format!("{stem}.view"));
+            let filename = format!("ControlSource{index}.swift");
+            let text =
+                fs::read_to_string(source).map_err(|e| format!("{}: {e}", source.display()))?;
+            write(&ios.join(&filename), &text)?;
+            let file = format!("C1{index:022X}");
+            let build = format!("C2{index:022X}");
+            objects.push_str(&format!("{file} = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {filename}; sourceTree = \"<group>\";}};\n        {build} = {{isa = PBXBuildFile; fileRef = {file};}};\n        "));
+            references.push_str(&format!("{file}, "));
+            builds.push_str(&format!("{build}, "));
+        }
+        catalogs.push(json!({"catalog":catalog,"entries":entries}));
+    }
+    write(
+        &ios.join("control-catalogs.json"),
+        &Value::Array(catalogs).to_string(),
+    )?;
+    let registry = format!(
+        r#"// Generated package entry points. See ControlRegistry for schema loading.
+import A2UICore
+import A2UISwiftUI
+
+@MainActor enum GeneratedControls {{
+    static func load() throws -> [Catalog<ComponentImplementation>] {{
+        // Factory indices correspond to control-catalogs.json.
+        try ControlRegistry.load([{}])
+    }}
+}}
+"#,
+        factories.join(", ")
+    );
+    write(&ios.join("GeneratedControls.swift"), &registry)?;
+    Ok(include_str!("../../templates/ios/project.pbxproj")
+        .replace("/* CONTROL_OBJECTS */", objects.trim_end())
+        .replace("/* CONTROL_REFERENCES */", &references)
+        .replace("/* CONTROL_SOURCES */", &builds))
+}
+
 // Produce only the associated-domain declaration and the site's Apple association file.
 fn link_files(
     project: &Project,
@@ -221,6 +345,65 @@ fn link_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn swift_receives_nested_properties_and_upstream_binding_roles() {
+        // A reference can validate successfully yet leave the Swift view without actions.
+        let reference = json!({"$ref":"#/$defs/Choice"});
+        let label = json!({"$ref":"common_types.json#/$defs/DynamicString"});
+        let catalog = json!({"$defs":{"Choice":{"properties":{"label":label}}}});
+        let mut actions = json!({"items":reference});
+        inline_local_refs(&mut actions, &catalog, &mut Vec::new()).unwrap();
+        assert_eq!(actions["items"]["properties"]["label"], label);
+        let recursive = json!({"$defs":{"Choice":reference}});
+        assert!(inline_local_refs(&mut reference.clone(), &recursive, &mut Vec::new()).is_err());
+    }
+
+    #[test]
+    fn links_each_swift_source_once_and_indexes_its_components() {
+        // Exercise the generator on Linux without invoking Xcode or requiring a simulator.
+        let ios = std::env::temp_dir().join(format!("ttm-ios-controls-{}", std::process::id()));
+        fs::create_dir_all(&ios).unwrap();
+        let catalog_path = ios.join("catalog.json");
+        fs::write(&catalog_path, r#"{"catalogId":"test"}"#).unwrap();
+        let mut package = ControlPackage {
+            catalog_id: "test".into(),
+            catalog_path,
+            components: BTreeMap::new(),
+        };
+        for (name, file) in [("A", "First"), ("B", "First"), ("C", "Second")] {
+            let path = ios.join(format!("{file}.swift"));
+            fs::write(&path, format!("// {file}")).unwrap();
+            package.components.insert(
+                name.into(),
+                serde_json::from_value(json!({"implementations":{"ios":path}})).unwrap(),
+            );
+        }
+        let project = controls(&ios, std::slice::from_ref(&package)).unwrap();
+        let registry = fs::read_to_string(ios.join("GeneratedControls.swift")).unwrap();
+        assert!(registry.contains("[First.view, Second.view]"));
+        assert_eq!(project.matches("path = ControlSource").count(), 2);
+        assert!(!project.contains("/* CONTROL_"));
+        assert_eq!(
+            fs::read_to_string(ios.join("ControlSource1.swift")).unwrap(),
+            "// Second"
+        );
+        let metadata: Value =
+            serde_json::from_slice(&fs::read(ios.join("control-catalogs.json")).unwrap()).unwrap();
+        assert_eq!(metadata[0]["entries"], json!({"A":0,"B":0,"C":1}));
+        package
+            .components
+            .get_mut("A")
+            .unwrap()
+            .implementations
+            .clear();
+        assert!(
+            controls(&ios, &[package])
+                .unwrap_err()
+                .contains("needs an iOS Swift implementation")
+        );
+        fs::remove_dir_all(ios).unwrap();
+    }
 
     #[test]
     fn generates_link_files_from_checked_routes_and_team_id() {
