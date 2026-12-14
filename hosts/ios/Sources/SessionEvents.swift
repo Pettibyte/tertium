@@ -34,6 +34,19 @@ struct SessionBatch: Decodable {
     let history: History?
     let mount: Mount?
     let languageTag: String?
+    let themeMode: ThemeMode?
+    let drawerLabels: DrawerLabels?
+}
+
+// Keep the wire format independent of SwiftUI for host contract tests.
+enum ThemeMode: String, Decodable { case system, light, dark }
+
+struct DrawerLabels: Decodable {
+    let open: String
+    let close: String
+    let navigation: String
+    let back: String
+    let entries: [String: String]
 }
 
 enum NavigationMode: String, Codable { case push, replace, traverse }

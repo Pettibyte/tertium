@@ -16,6 +16,7 @@ use std::{
 
 pub(super) const LIMIT: usize = 64;
 type Task = Pin<Box<dyn Future<Output = ()>>>;
+pub(super) type Initializer = Box<dyn FnOnce(PageContext) -> Task>;
 type Hook = Box<dyn Fn(PageContext) -> Task>;
 type Start = Box<dyn Fn(PageContext, Value) -> Result<Task, SessionError>>;
 type Changes = Vec<(String, Value)>;
@@ -95,6 +96,12 @@ pub struct Batch {
     /// Explicit language change. Absence preserves the previous language.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language_tag: Option<String>,
+    /// Change the appearance of the entire shell, including future mounts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme_mode: Option<crate::ThemeMode>,
+    /// Relabel the existing drawer without remounting the current surface.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drawer_labels: Option<crate::DrawerLabels>,
     /// Structured A2UI messages in renderer order.
     pub messages: Vec<Value>,
     /// Host work to start after rendering.
@@ -382,6 +389,8 @@ impl TertiumAppSession {
             history: None,
             mount: None,
             language_tag: None,
+            theme_mode: None,
+            drawer_labels: None,
             messages: Vec::new(),
             requests: Vec::new(),
         };
@@ -391,10 +400,26 @@ impl TertiumAppSession {
         let mut entry = None;
         match event {
             Event::Startup { path, foreground } => {
-                entry = self.startup(path)?;
+                if let Some(path) = &path {
+                    crate::Routing::validate_path(path)?;
+                }
+                if let Some(initialize) = self.initializer.take() {
+                    self.routing.initializing = Some(path);
+                    self.page.tasks.push(initialize(self.page.context.clone()));
+                } else {
+                    entry = self.startup(path)?;
+                }
                 self.foreground = Some(foreground);
             }
-            Event::Navigate { path, mode } => entry = self.routing.url(path, mode)?,
+            Event::Navigate { path, mode } => {
+                if let Some(destination) = &mut self.routing.initializing {
+                    // A late Universal Link replaces the initial destination, not initialization.
+                    crate::Routing::validate_path(&path)?;
+                    *destination = Some(path);
+                } else {
+                    entry = self.routing.url(path, mode)?;
+                }
+            }
             Event::Attached { page_instance_id } => {
                 if self.page.surface.is_none() || page_instance_id != self.page.context.id() {
                     return Err(SessionError::WrongPage);
@@ -450,9 +475,21 @@ impl TertiumAppSession {
             self.page
                 .tasks
                 .retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
-            entry = self.routing.finish(self.page.context.intent())?;
+            if self.page.tasks.is_empty()
+                && let Some(path) = self.routing.initializing.take()
+            {
+                entry = self.startup(path)?;
+                // Only a newly scheduled saved-route task can be present here.
+                self.page
+                    .tasks
+                    .retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
+            }
+            if entry.is_none() {
+                entry = self.routing.finish(self.page.context.intent())?;
+            }
         }
         batch.language_tag = self.page.context.language();
+        (batch.theme_mode, batch.drawer_labels) = self.page.context.presentation();
         if let Some(entry) = entry {
             self.mount(entry, &mut batch)?;
         } else {

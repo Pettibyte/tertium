@@ -79,8 +79,8 @@ pub use serde;
 pub use serde_json::{Map, Value, json};
 pub use tertium_macros::{PageModel, page};
 pub use tertium_session::{
-    AccessDecision, Lifecycle, Route, RouteSpec, RouteTable, SessionError, StartupHook,
-    TertiumAppSession,
+    AccessDecision, DrawerLabels, Lifecycle, Route, RouteSpec, RouteTable, SessionError,
+    StartupHook, TertiumAppSession, ThemeMode,
 };
 
 /// Access policy declared by a page. An authenticated page supplies a policy hook.

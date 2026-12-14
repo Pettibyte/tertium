@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "basic_catalog",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["title", "text_demo", "row_demo", "list_demo", "text_field", "check_box", "choice_picker", "submit", "status"] },
+      { "id": "title", "component": "Text", "text": "Basic catalog controls" },
+      { "id": "text_demo", "component": "Text", "text": { "@path": "/label" }, "@accessibility": { "live": "polite" } },
+      { "id": "row_demo", "component": "Row", "children": ["row_a", "row_b"] },
+      { "id": "row_a", "component": "Text", "text": "Row A" },
+      { "id": "row_b", "component": "Text", "text": "Row B" },
+      { "id": "list_demo", "component": "List", "children": { "componentId": "list_row", "path": "/rows" } },
+      { "id": "list_row", "component": "Row", "children": ["list_row_label", "list_row_remove"] },
+      { "id": "list_row_label", "component": "Text", "text": { "@path": "label" } },
+      { "id": "list_row_remove", "component": "Button", "child": "list_row_remove_label", "action": { "event": { "name": "remove_row", "context": { "id": { "@path": "id" } } } } },
+      { "id": "list_row_remove_label", "component": "Text", "text": "Remove" },
+      { "id": "text_field", "component": "TextField", "label": "Name", "value": { "@path": "/name" }, "placeholder": "Your name" },
+      { "id": "check_box", "component": "CheckBox", "label": "Subscribe", "value": { "@path": "/subscribe" } },
+      { "id": "choice_picker", "component": "ChoicePicker", "label": "Size", "variant": "mutuallyExclusive", "options": [ { "label": "Small", "value": "s" }, { "label": "Large", "value": "l" } ], "value": { "@path": "/size" } },
+      { "id": "submit", "component": "Button", "child": "submit_label", "action": { "event": { "name": "submit", "context": { "name": { "@path": "/name" }, "subscribe": { "@path": "/subscribe" }, "size": { "@path": "/size" } } } } },
+      { "id": "submit_label", "component": "Text", "text": "Submit" },
+      { "id": "status", "component": "Text", "text": { "@path": "/status" }, "@accessibility": { "live": "polite" } }
+    ]
+  }
+}

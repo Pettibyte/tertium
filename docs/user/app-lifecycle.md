@@ -38,6 +38,23 @@ Pass initial visibility in the launch context. Send `Backgrounded` and `Foregrou
 
 Keep the session ID stable when the host recreates a view for the same session. Keep page instance IDs separate from route IDs. A user can open the same route twice without sharing a page instance. Tag async results with the session ID and, for page work, the page instance ID. Apply results only to the intended live session and page. Cancel obsolete work where possible and discard its late updates.
 
+### Initialize the app before routing
+
+Set `"initialize": true` in `tertium.json` to register `async fn initialize(ctx: tertium::StartupContext<App>)` in `src/lib.rs`. This callback runs once per session, including direct visits. Use it to load preferences and initialize shared app state before any route checks access.
+
+```rust
+// Restore the appearance without making storage a prerequisite for navigation.
+async fn initialize(ctx: tertium::StartupContext<App>) {
+    if let Ok(Some(mode)) = ctx.system().storage().get::<tertium::ThemeMode>("appearance").await {
+        ctx.set_theme_mode(mode);
+    }
+}
+```
+
+Initialization delays the first page. Avoid waiting for weather data or other network requests here. A link that arrives during initialization replaces the pending destination. It does not cancel initialization.
+
+The separate `"startup": true` callback selects a saved route only when no link supplied a destination.
+
 On a cold start, resolve the destination in this order: an incoming deep link, an app-saved route, then the default route. Use the normal [navigation and access checks](navigation.md#check-cold-starts-and-sign-in) for every destination. Do not replay pending actions during restoration. Scheduled background jobs and guaranteed delivery of lifecycle events are out of scope for v1.
 
 ## Test on each target

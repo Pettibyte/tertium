@@ -1,6 +1,7 @@
 // Owns the main-actor event queue, live renderer, and native history for a generated app.
 import A2UICore
 import A2UISwiftUI
+import BasicCatalog
 import BasicCatalogSwiftUI
 import OrderedJSON
 import OSLog
@@ -26,7 +27,6 @@ struct TertiumApp: App {
                             A2UISwiftUI.Surface(viewModel: surface, catalogs: host.catalogs).padding()
                         }
                         .environment(\.tertiumAction) { action in host.send(action, page: page) }
-                        .environment(\.locale, host.locale)
                         .id(page)
                         .task(id: page) { host.attach(page) }
                     } else if host.routeState == .notFound {
@@ -37,27 +37,106 @@ struct TertiumApp: App {
                 }
                 .toolbar {
                     if host.canGoBack {
-                        Button { host.back() } label: { Label("Back", systemImage: "chevron.backward") }
+                        Button { host.back() } label: { Label(host.labels?.back ?? "Back", systemImage: "chevron.backward") }
                     }
                     if !host.drawer.isEmpty && !host.failed {
-                        Button { showMenu = true } label: { Label("Menu", systemImage: "line.3.horizontal") }
+                        Button { showMenu = true } label: { Label(host.labels?.open ?? "Menu", systemImage: "line.3.horizontal") }
                     }
                 }
                 .sheet(isPresented: $showMenu) {
                     List(host.drawer, id: \.route) { entry in
-                        Button(entry.label) {
+                        Button(host.labels?.entries[entry.route] ?? entry.label) {
                             showMenu = false
                             host.navigate(entry.route)
                         }
                     }
+                    .preferredColorScheme(host.preferredScheme)
+                    .accessibilityLabel(host.labels?.navigation ?? "Navigation")
+                    .safeAreaInset(edge: .top) {
+                        Button(host.labels?.close ?? "Close") { showMenu = false }
+                    }
                 }
             }
             .modifier(NativeThemeModifier(theme: host.theme))
+            .preferredColorScheme(host.preferredScheme)
+            .environment(\.tertiumPreferredScheme, host.preferredScheme)
+            .environment(\.locale, host.locale)
             .task { host.start(foreground: phase == .active) }
             .onChange(of: phase) { _, next in host.lifecycle(foreground: next == .active) }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 if let url = activity.webpageURL { host.open(url) }
             }
+        }
+    }
+}
+
+// The Basic Catalog holds a weak handler. Each host retains its own for the session.
+private final class ExternalLinks: OpenURLHandler {
+    func open(_ url: URL) {
+        // Match the generated Web host's external navigation policy.
+        guard url.scheme?.lowercased() == "https", url.host != nil else { return }
+        Task { @MainActor in UIApplication.shared.open(url) }
+    }
+}
+
+// The node resolver caches evaluated expressions, not just their function definitions.
+@MainActor private final class SessionFunctions {
+    private let links = ExternalLinks()
+    private var functions: [String: any FunctionImplementation] = [:]
+
+    func update(_ locale: Locale) {
+        // Keep the pinned implementations; only their formatting locale changes.
+        functions = Dictionary(uniqueKeysWithValues: V10BasicFunctions.makeFunctions(
+            locale: locale, openURLHandler: links
+        ).map { ($0.api.name, $0) })
+    }
+
+    func refresh(_ surface: SurfaceViewModel) {
+        // The resolver skips unchanged definitions. Alternate equivalent implicit
+        // and explicit catalog IDs to refresh only localized expressions in place.
+        // A full resolve replaces node boxes still held by editing SwiftUI views.
+        guard let id = surface.defaultCatalogID else { return }
+        func refreshCall(_ value: JSONValue) -> JSONValue {
+            if var object = value.objectValue {
+                for (key, child) in object { object[key] = refreshCall(child) }
+                if let name = object["@call"]?.stringValue, Self.localized.contains(name) {
+                    if object["catalogId"] == nil { object["catalogId"] = .string(id) }
+                    else if object["catalogId"] == .string(id) { object.removeValue(forKey: "catalogId") }
+                }
+                return .object(object)
+            }
+            if let items = value.arrayValue { return .array(items.map(refreshCall)) }
+            return value
+        }
+        let model = surface.componentsModel
+        let changed = model.components.values.compactMap { component -> ComponentModel? in
+            var next = component
+            next.properties = component.properties.mapValues(refreshCall)
+            return next == component ? nil : next
+        }
+        if !changed.isEmpty { model.applyBatch(adding: changed) }
+    }
+
+    private static let localized = ["formatNumber", "formatCurrency", "formatDate", "pluralize"]
+
+    func catalog() -> Catalog<ComponentImplementation> {
+        // Stable forwarding functions preserve the processor, drafts and focus.
+        var catalog = BasicCatalogImplementation.makeCatalog(version: .v10, openURLHandler: links)
+        for name in Self.localized {
+            if let original = catalog.functions[name] {
+                catalog.functions[name] = Localized(api: original.api, session: self)
+            }
+        }
+        return catalog
+    }
+
+    private struct Localized: FunctionImplementation {
+        let api: FunctionAPI
+        let session: SessionFunctions
+
+        @MainActor func evaluate(arguments: [String: JSONValue], context: DataContext) throws -> JSONValue {
+            // The session table and this API come from the same pinned catalog.
+            try session.functions[api.name]!.evaluate(arguments: arguments, context: context)
         }
     }
 }
@@ -69,13 +148,16 @@ private struct PageKey: Hashable {
 
 @MainActor
 private final class GeneratedHost: ObservableObject {
-    private(set) var catalogs = [BasicCatalogImplementation.makeCatalog(version: .v10)]
+    private let functions = SessionFunctions()
+    private(set) var catalogs: [Catalog<ComponentImplementation>] = []
     @Published private(set) var drawer: [DrawerEntry] = []
     @Published private(set) var surface: SurfaceViewModel?
     @Published private(set) var viewPage: PageKey?
     @Published private(set) var routeState: Mount.State?
     @Published private(set) var failed = false
     @Published private(set) var theme: NativeTheme?
+    @Published private(set) var mode: ThemeMode?
+    @Published private(set) var labels: DrawerLabels?
     @Published private(set) var locale: Locale = .current
     @Published private var order = SessionOrder(id: 0)
     private var processor: MessageProcessor?
@@ -98,13 +180,19 @@ private final class GeneratedHost: ObservableObject {
         processor?.dispose()
     }
 
+    var preferredScheme: ColorScheme? {
+        // An explicit session choice overrides the manifest, including System.
+        (mode ?? theme?.mode ?? .system).scheme
+    }
+
     var canGoBack: Bool { !failed && order.history.count > 1 }
 
     func start(foreground: Bool) {
         // Startup establishes the lifecycle baseline without a separate foreground event.
         guard session == nil, !failed else { return }
         do {
-            catalogs = [BasicCatalogImplementation.makeCatalog(version: .v10)] + (try GeneratedControls.load())
+            functions.update(.current)
+            catalogs = [functions.catalog()] + (try GeneratedControls.load())
             guard let url = Bundle.main.url(forResource: "tertium-drawer", withExtension: "json") else {
                 throw HostFailure.missingDrawer
             }
@@ -116,6 +204,8 @@ private final class GeneratedHost: ObservableObject {
             session = opened
             order = SessionOrder(id: opened.id)
             self.foreground = foreground
+            mode = nil
+            labels = nil
             locale = .current
             #if targetEnvironment(simulator)
             // Never use the simulator path injection as proof of Universal Links association.
@@ -215,6 +305,12 @@ private final class GeneratedHost: ObservableObject {
     }
 
     private func render(_ batch: SessionBatch) throws {
+        // Select the locale before any bindings are evaluated in this transaction.
+        if let tag = batch.languageTag, locale != Locale(identifier: tag) {
+            locale = Locale(identifier: tag)
+            functions.update(locale)
+            if batch.mount == nil, let surface { functions.refresh(surface) }
+        }
         // Install a fresh processor only on mount. Apply the entire model before publishing it.
         if let mount = batch.mount {
             disposePage()
@@ -239,7 +335,8 @@ private final class GeneratedHost: ObservableObject {
                 try processor.processMessages(message)
             }
         }
-        if let tag = batch.languageTag { locale = Locale(identifier: tag) }
+        if let mode = batch.themeMode { self.mode = mode }
+        if let labels = batch.drawerLabels { self.labels = labels }
     }
 
     private func handOff(_ request: HostRequest, session: NativeSession) throws {

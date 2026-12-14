@@ -29,7 +29,7 @@ The Web host passes the committed page's screen to the A2UI message processor. I
 
 ## Catalog extensions and Web styles
 
-The [renderer support manifest](crates/tertium-compiler/support/renderers.json) lists the checked subset by target, renderer version, catalog ID, and component name. The compiler checks the wire schema separately from control support and Rust types. A component can exist in the upstream catalog without belonging to the checked subset.
+The [renderer support manifest](crates/tertium-compiler/support/renderers.json) lists catalog IDs for each target and renderer version. Web and iOS use the complete pinned Basic Catalog. Android remains unverified. The compiler checks the wire schema, binding types, and action arguments. The generated hosts check component registration against the pinned schema. Run the [catalog tests](tests/basic-catalog/README.md) when you change a renderer or catalog version.
 
 The compiler reads the pinned Basic Catalog directly. Rust control packages declare bindings, event payloads, and renderer entries. The helper includes `tertium_controls::catalog()` and the app’s `catalogs()` exports. The build generates custom A2UI catalogs and target registration. The [schema walker](crates/tertium-compiler/src/walker.rs) checks properties without branches for individual controls.
 

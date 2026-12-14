@@ -1,0 +1,5 @@
+{
+  "name": "catalog-probe",
+  "targets": ["ios"],
+  "ios": { "bundleId": "org.tertium.catalogprobe" }
+}

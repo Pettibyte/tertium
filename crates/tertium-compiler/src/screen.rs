@@ -148,13 +148,11 @@ fn check_support(
             continue;
         }
         verified = true;
-        if builtin
-            && !support
-                .catalogs
-                .get(catalog)
-                .is_some_and(|names| names.contains(kind))
-        {
-            return Err(format!("{kind} is not supported for target {target}"));
+        // Schema validation has already checked the component name in this catalog.
+        if builtin && !support.catalogs.contains(catalog) {
+            return Err(format!(
+                "catalog {catalog:?} is not supported for target {target}"
+            ));
         }
     }
     if !verified {
@@ -366,10 +364,63 @@ impl<'a> Bindings<'a> {
         }
     }
 
+    // The schema verifies literals and argument shape. Resolve dynamic arguments in
+    // the same template scope as the caller, including nested functions in arrays.
+    fn check_call(&self, call: &Value, expected: &Value) -> Result<(), String> {
+        let name = call["@call"].as_str().ok_or("invalid function name")?;
+        let function = schema::function(name)?;
+        if call
+            .get("catalogId")
+            .is_some_and(|id| id != schema::BASIC_URI)
+        {
+            return Err(format!("{name}: unsupported function catalog"));
+        }
+        if name == "@index" && std::ptr::eq(self.scope, self.model) {
+            return Err("@index requires a list template".into());
+        }
+        let result = &function["returnType"];
+        let matches = match expected.as_str() {
+            Some("condition") => result == "boolean" || result == "validationResult",
+            Some("any") => result != "void",
+            _ => compatible(result, expected),
+        };
+        if !matches {
+            return Err(format!("{name}: expected {expected}, found {result}"));
+        }
+        if let Some(args) = call["args"].as_object() {
+            for (key, value) in args {
+                let spec = &function["properties"]["args"]["properties"][key];
+                self.check_argument(spec, value)
+                    .map_err(|e| format!("{name}.{key}: {e}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_argument(&self, spec: &Value, value: &Value) -> Result<(), String> {
+        // Logical functions take a list of individually dynamic booleans.
+        if let Some(items) = value.as_array() {
+            for item in items {
+                self.check_argument(&spec["items"], item)?;
+            }
+        } else if value.get("@path").is_some() || value.get("@call").is_some() {
+            let ty = match spec["$ref"].as_str().and_then(|s| s.rsplit('/').next()) {
+                Some("DynamicString") => "string",
+                Some("DynamicBoolean") => "boolean",
+                Some("DynamicNumber") => "number",
+                // openUrl uses a union of URI literals, bindings and function calls.
+                _ if spec["oneOf"][0]["format"] == "uri" => "string",
+                _ => "any",
+            };
+            self.check_value(value, &Value::from(ty))?;
+        }
+        Ok(())
+    }
+
     fn check_value(&self, value: &Value, expected: &Value) -> Result<(), String> {
         // Nested action context values may themselves be bindings.
         if value.get("@call").is_some() {
-            return Err(unsupported_call(value));
+            return self.check_call(value, expected);
         }
         // A binding compares the declared source type. A literal checks the JSON value itself.
         if let Some(binding) = value.get("@path") {
@@ -378,7 +429,7 @@ impl<'a> Bindings<'a> {
                 .filter(|_| value.as_object().is_some_and(|o| o.len() == 1))
                 .ok_or("a binding must contain only a string @path")?;
             let actual = self.resolve(path)?;
-            if compatible(actual, expected) {
+            if expected == "any" || compatible(actual, expected) {
                 return Ok(());
             }
             return Err(format!(
@@ -433,13 +484,6 @@ fn check_object(
             .map_err(|e| format!("field {key:?}: {e}"))?;
     }
     Ok(())
-}
-
-pub(super) fn unsupported_call(value: &Value) -> String {
-    format!(
-        "function call {} is not supported by the compiler",
-        value["@call"]
-    )
 }
 
 // Compare nested type shapes. An integer can satisfy a number type, but not the reverse.

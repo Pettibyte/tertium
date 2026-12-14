@@ -66,6 +66,38 @@ final class ValidationFormUITests: XCTestCase {
     }
 
     @MainActor
+    func testInitializedDrawerAndControlledSheet() {
+        // The generated app initializes the localized shell before the first page.
+        let app = XCUIApplication(bundleIdentifier: "org.tertium.generated-check")
+        app.launch()
+        let menu = app.buttons["Abrir menú"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        XCTAssertTrue(app.buttons["Inicio"].waitForExistence(timeout: 5))
+        app.buttons["Cerrar menú"].tap()
+
+        // SwiftUI dismissals notify Rust. A programmatic close must not do so.
+        let show = app.buttons.matching(NSPredicate(format: "label == %@", "Show sheet")).firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 5))
+        if !show.isHittable { app.swipeUp() }
+        show.tap()
+        let cancel = app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        capture("sheet-open", app: app)
+        cancel.tap()
+        XCTAssertTrue(app.staticTexts["Dismissed"].waitForExistence(timeout: 5))
+        show.tap()
+        let lock = app.buttons.matching(NSPredicate(format: "label == %@", "Lock")).firstMatch
+        XCTAssertTrue(lock.waitForExistence(timeout: 5))
+        lock.tap()
+        XCTAssertTrue(cancel.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label == %@", "Save sheet")).firstMatch.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sheet saved"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["host-error"].exists)
+    }
+
+    @MainActor
     func testExternalRatingPackage() {
         // A numeric binding must cross both the generated Swift factory and typed Rust adapter.
         let app = XCUIApplication(bundleIdentifier: "org.tertium.generated-check")

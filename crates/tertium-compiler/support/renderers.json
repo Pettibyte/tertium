@@ -3,21 +3,13 @@
     "verified": true,
     "renderer": "@a2ui/react",
     "version": "0.17.0",
-    "catalogs": {
-      "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json": [
-        "Button", "CheckBox", "ChoicePicker", "Column", "List", "Row", "Text", "TextField"
-      ]
-    }
+    "catalogs": ["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]
   },
-  "android": { "verified": false, "renderer": "Compose", "version": null, "catalogs": {} },
+  "android": { "verified": false, "renderer": "Compose", "version": null, "catalogs": [] },
   "ios": {
     "verified": true,
     "renderer": "SwiftUI",
     "version": "v0.13.0+swift",
-    "catalogs": {
-      "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json": [
-        "Button", "ChoicePicker", "Column", "List", "Text", "TextField"
-      ]
-    }
+    "catalogs": ["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]
   }
 }

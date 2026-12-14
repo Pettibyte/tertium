@@ -256,6 +256,60 @@ fn lifecycle_reaches_app_while_saved_route_is_pending() {
 }
 
 #[test]
+fn initialize_before_initial_or_late_link_and_preserve_shell_updates() {
+    // The same initialization must complete for cold links and links received during storage.
+    for late in [false, true] {
+        let mut s = session(Some(saved())).with_initializer(|ctx| async move {
+            ctx.request(RequestKind::StorageGet {
+                key: "prefs".into(),
+            })
+            .await
+            .unwrap();
+            ctx.set_language_tag("es".into());
+            ctx.set_theme_mode(tertium_session::ThemeMode::Dark);
+            ctx.set_drawer_labels(tertium_session::DrawerLabels {
+                open: "Abrir".into(),
+                close: "Cerrar".into(),
+                navigation: "Menú".into(),
+                back: "Atrás".into(),
+                entries: [("/".into(), "Inicio".into())].into(),
+            });
+        });
+        let initial = startup(&mut s, (!late).then_some("/"));
+        assert_eq!(initial["requests"][0]["key"], "prefs");
+        assert!(initial.get("mount").is_none());
+        if late {
+            assert!(navigate(&mut s, "/", "push").get("mount").is_none());
+        }
+        let ready = dispatch(
+            &mut s,
+            json!({"kind":"result","sessionId":initial["sessionId"],
+            "pageInstanceId":0,"requestId":1,"requestKind":"storageGet","outcome":{"kind":"missing"}}),
+        );
+        assert_eq!(ready["history"], json!({"path":"/","mode":"replace"}));
+        assert_eq!(ready["languageTag"], "es");
+        assert_eq!(ready["themeMode"], "dark");
+        assert_eq!(ready["drawerLabels"]["entries"]["/"], "Inicio");
+        assert_eq!(ready["requests"], json!([]));
+        let next = navigate(&mut s, "/", "push");
+        assert!(next.get("themeMode").is_none() && next.get("drawerLabels").is_none());
+        assert_eq!(next["requests"], json!([]));
+    }
+}
+
+#[test]
+fn initialize_then_resolve_saved_route() {
+    // Synchronous initialization must not leave the saved-route future waiting for a wake.
+    let mut s = session(Some(saved())).with_initializer(|ctx| async move {
+        ctx.set_theme_mode(tertium_session::ThemeMode::System);
+    });
+    let initial = startup(&mut s, None);
+    assert_eq!(initial["themeMode"], "system");
+    assert_eq!(initial["requests"][0]["key"], "saved");
+    assert!(initial.get("mount").is_none());
+}
+
+#[test]
 fn startup_precedence_and_cancelled_storage() {
     // Explicit paths skip startup storage, and a later link invalidates the wait.
     let mut explicit = session(Some(saved()));

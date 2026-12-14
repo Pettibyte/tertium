@@ -139,8 +139,15 @@ impl Page {
 }
 
 fn open() -> (TertiumAppSession, AppState<App>, u32) {
-    // Capture the same app in startup, access, configuration and lifecycle adapters.
+    // Most tests exercise saved-route selection.
+    launch(None)
+}
+
+fn launch(path: Option<String>) -> (TertiumAppSession, AppState<App>, u32) {
+    // Capture the same app in initialization, startup, access and lifecycle adapters.
     let app = AppState::new(App::default());
+    let initialize = app.clone();
+    let explicit = path.is_some();
     let startup = app.clone();
     let policy = app.clone();
     let factory = app.clone();
@@ -165,7 +172,7 @@ fn open() -> (TertiumAppSession, AppState<App>, u32) {
         Some(Box::new(move |page| {
             let ctx = StartupContext::__from_page(page, &startup);
             Box::pin(async move {
-                ctx.app_mut(|a| a.started = true);
+                assert!(!explicit && ctx.app(|a| a.started));
                 Some(Route::new("/", []))
             })
         })),
@@ -174,10 +181,14 @@ fn open() -> (TertiumAppSession, AppState<App>, u32) {
         })),
         Arc::new(|| {}),
     )
-    .unwrap();
+    .unwrap()
+    .with_initializer(move |page| async move {
+        let ctx = StartupContext::__from_page(page, &initialize);
+        ctx.app_mut(|a| a.started = true);
+    });
     let mount = session
         .dispatch_event(Event::Startup {
-            path: None,
+            path,
             foreground: true,
         })
         .unwrap();
@@ -215,6 +226,14 @@ fn changes(batch: &Batch) -> Vec<(&str, &Value)> {
             (update["path"].as_str().unwrap(), &update["value"])
         })
         .collect()
+}
+
+#[test]
+fn deep_link_initializes_shared_state_before_access() {
+    // Access would be forbidden if the incoming link skipped initialization.
+    let (mut session, app, _) = launch(Some("/".into()));
+    assert_eq!(app.read(|a| a.visits), 1);
+    session.close();
 }
 
 #[test]

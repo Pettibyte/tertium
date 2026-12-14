@@ -80,6 +80,50 @@ try {
       assert.equal(await tax.inputValue(), 'draft');
       await save.click();
       await page.getByText('Business saved.').waitFor();
+      // Startup labels and appearance reach the shell without a page action.
+      const shell = page.locator('[data-tertium-shell]');
+      const appRoot = page.locator('[data-tertium-mode]');
+      assert.equal(await shell.getAttribute('lang'), 'es');
+      assert.equal(await appRoot.getAttribute('data-tertium-mode'), 'dark');
+      await page.getByRole('button', {name: 'Abrir menú'}).click();
+      await page.getByRole('link', {name: 'Inicio'}).waitFor();
+      await page.getByRole('button', {name: 'Cerrar menú'}).click();
+
+      // Resize the open sheet without losing the draft, then request native dismissal.
+      const show = page.getByRole('button', {name: 'Show sheet'});
+      const sheet = page.getByRole('dialog', {name: 'Sheet title'});
+      await show.focus();
+      await show.click();
+      await sheet.waitFor();
+      assert.equal(await appRoot.getAttribute('data-tertium-mode'), 'light');
+      assert.equal(await shell.getAttribute('lang'), 'en');
+      await sheet.getByRole('button', {name: 'Cancel'}).waitFor();
+      assert.ok((await sheet.boundingBox()).x > 0);
+      const draft = sheet.getByRole('textbox', {name: 'Draft'});
+      await draft.fill('Pending');
+      await page.setViewportSize({width: 390, height: 800});
+      const box = await sheet.boundingBox();
+      assert.equal(box.width, 390);
+      assert.ok(Math.abs(box.y + box.height - 800) <= 1);
+      assert.equal(await draft.inputValue(), 'Pending');
+      await page.keyboard.press('Escape');
+      await page.getByText('Dismissed', {exact: true}).waitFor();
+      assert.ok(await show.evaluate(button => button.matches(':focus')));
+
+      // Replacing the translations restores the manifest label for missing entries.
+      await page.getByRole('button', {name: 'Open menu'}).click();
+      await page.getByRole('link', {name: 'Home'}).waitFor();
+      await page.getByRole('button', {name: 'Close menu'}).click();
+
+      // While locked, Escape cannot close the sheet. A controller update still can.
+      await show.click();
+      assert.equal(await draft.inputValue(), '');
+      await sheet.getByRole('button', {name: 'Lock'}).click();
+      await sheet.locator('button:disabled').waitFor();
+      await page.keyboard.press('Escape');
+      await sheet.getByRole('button', {name: 'Save sheet'}).click();
+      await sheet.waitFor({state: 'hidden'});
+      await page.getByText('Sheet saved', {exact: true}).waitFor();
       assert.equal(await reference.inputValue(), 'ABC');
     });
     // Deployment retains the previous asset set. An open tab keeps its original WASM.

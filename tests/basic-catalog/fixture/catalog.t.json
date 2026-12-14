@@ -1,0 +1,51 @@
+{
+  "version":"1.0",
+  "createSurface": {
+    "surfaceId":"catalog",
+    "catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components":[
+      {"id":"root","component":"Tabs","tabs":[{"title":"Inputs","child":"inputs"},{"title":"Checks","child":"checks"},{"title":"Media","child":"media"}]},
+      {"id":"inputs","component":"Column","children":["picker","active","volume","date","submit","result","modal","fixed"]},
+      {"id":"picker","component":"ChoicePicker","label":"Size","variant":"mutuallyExclusive","options":[{"label":"Small","value":"a"},{"label":"Large","value":"b"}],"value":{"@path":"/choices"}},
+      {"id":"active","component":"CheckBox","label":"Active","value":{"@path":"/active"}},
+      {"id":"volume","component":"Slider","min":0,"max":100,"value":{"@path":"/volume"},"label":"Level"},
+      {"id":"date","component":"DateTimeInput","enableDate":true,"enableTime":false,"value":{"@path":"/date"}},
+      {"id":"submit","component":"Button","child":"apply","action":{"event":{"name":"submit","context":{"date":{"@path":"/date"},"choices":{"@path":"/choices"},"volume":{"@path":"/volume"},"active":{"@path":"/active"}}}}},
+      {"id":"apply","component":"Text","text":"Read values"},
+      {"id":"result","component":"Text","text":{"@path":"/result"}},
+      {"id":"modal","component":"Modal","trigger":"show","content":"body"},
+      {"id":"show","component":"Button","child":"showLabel","action":{"event":{"name":"opened"}}},
+      {"id":"showLabel","component":"Text","text":"Show modal"},
+      {"id":"body","component":"Text","text":"Modal body"},
+      {"id":"fixed","component":"List","children":["first","second"]},
+      {"id":"first","component":"Text","text":"Fixed first"},
+      {"id":"second","component":"Text","text":"Fixed second"},
+      {"id":"checks","component":"Column","children":["number","locale","money","day","plural","sentence","alpha","mail","link"]},
+      {"id":"number","component":"Text","text":{"@call":"formatNumber","args":{"value":1234.5,"decimals":2}}},
+      {"id":"locale","component":"Button","child":"language","action":{"event":{"name":"change_language"}}},
+      {"id":"language","component":"Text","text":"German"},
+      {"id":"money","component":"Text","text":{"@call":"formatCurrency","args":{"value":3,"currency":"USD"}}},
+      {"id":"day","component":"Text","text":{"@call":"formatDate","args":{"value":"2025-01-15T10:30:00Z","format":"yyyy-MM-dd"}}},
+      {"id":"plural","component":"Text","text":{"@call":"pluralize","args":{"value":3,"one":"item","other":"items"}}},
+      {"id":"sentence","component":"Text","text":{"@call":"formatString","args":{"value":"Name: ${/alpha}"}}},
+      {"id":"alpha","component":"TextField","label":"Code","value":{"@path":"/alpha"},"@checks":[
+        {"condition":{"@call":"required","args":{"value":{"@path":"/alpha"}}},"message":"Required"},
+        {"condition":{"@call":"regex","args":{"value":{"@path":"/alpha"},"pattern":"^[A-Z]+$"}},"message":"Use uppercase"},
+        {"condition":{"@call":"length","args":{"value":{"@path":"/alpha"},"min":2,"max":4}},"message":"Use two to four characters"},
+        {"condition":{"@call":"numeric","args":{"value":{"@path":"/volume"},"min":5}},"message":"Raise level"},
+        {"condition":{"@call":"and","args":{"values":[true,{"@call":"or","args":{"values":[false,{"@call":"not","args":{"value":false}}]}}]}},"message":"Logic failed"}
+      ]},
+      {"id":"mail","component":"TextField","label":"Email","value":{"@path":"/email"},"@checks":[{"condition":{"@call":"email","args":{"value":{"@path":"/email"}}},"message":"Invalid email"}]},
+      {"id":"link","component":"Button","child":"site","action":{"functionCall":{"@call":"openUrl","args":{"url":"https://example.com/basic-catalog-probe"}}}},
+      {"id":"site","component":"Text","text":"Visit site"},
+      {"id":"media","component":"Column","children":["card","line","vid","aud"]},
+      {"id":"card","component":"Card","child":"row"},
+      {"id":"row","component":"Row","children":["star","image"]},
+      {"id":"star","component":"Icon","name":"star"},
+      {"id":"image","component":"Image","url":"http://127.0.0.1:4399/pattern.png","description":"Color bars"},
+      {"id":"line","component":"Divider"},
+      {"id":"vid","component":"Video","url":"http://127.0.0.1:4399/pattern.mp4"},
+      {"id":"aud","component":"AudioPlayer","url":"http://127.0.0.1:4399/tone.m4a","description":"Tone"}
+    ]
+  }
+}

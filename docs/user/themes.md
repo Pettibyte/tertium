@@ -2,18 +2,18 @@
 
 Set a theme once for the app shell and its screens. Use the same tokens on Web, Android, and iOS. The controls keep their platform appearance. A token describes a role, not an exact visual match across platforms.
 
-> This guide describes a proposed Tertium theme contract. The renderer hooks below exist, but Tertium’s theme adapters are not implemented or tested together yet.
+> The generated Web and iOS hosts support session appearance changes. Other renderer integrations below are proposals.
 
 ## Define the theme
 
-Create `theme.json` in the project root. This file is Tertium configuration, not an A2UI message. A2UI v1.0 leaves styling to the host. Do not add a `theme` field to `createSurface`.
+Set the `theme` property in `tertium.json` to an object like this: This file is Tertium configuration, not an A2UI message. A2UI v1.0 leaves styling to the host. Do not add a `theme` field to `createSurface`.
 
 ```json
 {
   "mode": "system",
   "light": { "primary": "#2455A4", "onPrimary": "#FFFFFF" },
   "dark": { "primary": "#A9C7FF", "onPrimary": "#102544" },
-  "typography": { "scale": 1.0 },
+  "textScale": 1.0,
   "density": "comfortable"
 }
 ```
@@ -23,10 +23,16 @@ Create `theme.json` in the project root. This file is Tertium configuration, not
 | `mode` | `system`, `light`, or `dark`. The default is `system`, which follows the platform preference. |
 | `light` and `dark` | Brand colors for each appearance. A missing palette uses the host defaults. A supplied palette includes both colors as `#RRGGBB` values. |
 | `primary` and `onPrimary` | The primary action color and the text or icon color shown on it. Other colors come from the host theme. |
-| `typography.scale` | A positive multiplier for the base text size. `1.0` keeps the default. It does not replace browser zoom or system text scaling. |
+| `textScale` | A positive multiplier for the base text size. `1.0` keeps the default. It does not replace browser zoom or system text scaling. |
 | `density` | `comfortable` (default) or `compact`. This changes spacing, not minimum touch targets. |
 
-Omit `theme.json` to use platform defaults. Typography and density apply to the Tertium shell and controls that expose the necessary styling hooks. A stock control with fixed fonts or spacing keeps its native defaults. Tertium does not promise that `compact` reduces the spacing inside every control.
+Omit `theme` to use platform defaults. Typography and density apply to the Tertium shell and controls that expose the necessary styling hooks. A stock control with fixed fonts or spacing keeps its native defaults. Tertium does not promise that `compact` reduces the spacing inside every control.
+
+## Change appearance at runtime
+
+From a page action or [application initializer](app-lifecycle.md#initialize-the-app-before-routing), call `ctx.set_theme_mode(tertium::ThemeMode::Dark)`. Use `Light` to force light appearance or `System` to follow subsequent device changes. The setting applies to the whole session, including the drawer and sheets. It does not replace the page or reset drafts.
+
+The app owns persistence. Save the `ThemeMode` value through `ctx.system().storage()` if the choice must survive a restart.
 
 ## Use theme roles in a screen
 

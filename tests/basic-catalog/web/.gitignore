@@ -1,0 +1,6 @@
+# Disposable build tree, dependency symlinks, and Vite caches. Only the
+# sources, evidence, and screenshots below are meant to be tracked.
+scratch/
+node_modules
+probe/node_modules
+probe/.vite/

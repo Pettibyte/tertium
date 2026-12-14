@@ -19,6 +19,8 @@ pub struct Project {
     pub name: String,
     /// Client targets from the manifest, in declaration order.
     pub targets: Vec<String>,
+    /// Run the app's initialization callback before resolving any first route.
+    pub initialize: bool,
     /// Whether the app supplies a crate-root startup callback.
     pub startup: bool,
     /// Whether the app exports lifecycle callbacks.
@@ -81,6 +83,8 @@ pub struct DrawerEntry {
 struct Manifest {
     name: String,
     targets: Vec<String>,
+    #[serde(default)]
+    initialize: bool,
     #[serde(default)]
     startup: bool,
     #[serde(default)]
@@ -198,6 +202,7 @@ pub fn discover(root: &Path) -> Result<Project, String> {
         root,
         name: manifest.name,
         targets: manifest.targets,
+        initialize: manifest.initialize,
         startup: manifest.startup,
         lifecycle: manifest.lifecycle,
         pages,

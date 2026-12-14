@@ -68,7 +68,17 @@ If you develop on Linux, run the same iOS command on your Mac or macOS CI runner
 
 ## Deploy the Web app
 
-Publish `dist/web/` to your static host. Serve `.wasm` files as `application/wasm`. For client routes such as `/profile`, configure the host to serve `index.html` on direct visits. Keep asset requests and server endpoints out of that fallback.
+Publish the contents of `dist/web/` to your static host. Serve `.wasm` files as `application/wasm`.
+
+**Prefer a server rewrite.** For client routes such as `/locations/476062_-1223321`, serve `index.html` with HTTP 200 without redirecting the browser. Exclude assets, server endpoints, and `/.well-known/` from the rewrite.
+
+**GitHub Pages:** For a project site at `https://owner.github.io/tertium-ui/`, build with the repository path:
+
+```sh
+TERTIUM_WEB_BASE=/tertium-ui/ ttm build web
+```
+
+For a site at the domain root, omit `TERTIUM_WEB_BASE`. Include the generated `404.html` in the deployment. GitHub Pages serves this copy of the app at the requested URL when no file matches. The browser still receives HTTP 404, but the app can open the route. The deployment prefix applies to assets and browser history, not to Rust routes. Test a direct visit and a reload on a nested route.
 
 ## Build and deploy the optional server
 

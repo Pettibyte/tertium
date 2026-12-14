@@ -62,13 +62,10 @@ fn resolves_explicit_local_packages_and_publishes_renderer_status() {
     assert!(support["web"].verified);
     assert!(!support["android"].verified);
     assert!(support["ios"].verified);
-    // Only controls exercised in the Simulator are in the checked iOS subset.
-    assert!(
-        support["ios"]
-            .catalogs
-            .values()
-            .any(|names| names.contains("TextField"))
-    );
+    // Both generators must expect the entire pinned catalog, including media.
+    let names = support["ios"].component_names().unwrap();
+    assert_eq!(names, support["web"].component_names().unwrap());
+    assert_eq!(names.values().next().unwrap().len(), 18);
 }
 
 #[test]

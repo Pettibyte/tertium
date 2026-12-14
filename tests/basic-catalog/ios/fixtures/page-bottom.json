@@ -1,0 +1,67 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "catalog_check",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["sec_button", "field_name", "field_email", "field_age", "field_city", "check1", "choice1", "slider1", "dt1", "sec_funcs"] },
+      { "id": "sec_button", "component": "Row", "children": ["button1"] },
+      { "id": "button1", "component": "Button", "child": "button1_label",
+        "action": { "event": { "name": "button_payload", "context": { "name": { "@path": "/form/name" } } } } },
+      { "id": "button1_label", "component": "Text", "text": "Send payload" },
+      { "id": "field_name", "component": "TextField", "label": "Name (required, regex, length)",
+        "value": { "@path": "/form/name" }, "placeholder": "Enter name",
+        "@checks": [
+          { "condition": { "@call": "required", "args": { "value": { "@path": "/form/name" } } }, "message": "Name is required" },
+          { "condition": { "@call": "regex", "args": { "value": { "@path": "/form/name" }, "pattern": "^[A-Za-z ]+$" } }, "message": "Letters only" },
+          { "condition": { "@call": "length", "args": { "value": { "@path": "/form/name" }, "min": 2, "max": 20 } }, "message": "2 to 20 characters" }
+        ] },
+      { "id": "field_email", "component": "TextField", "label": "Email",
+        "value": { "@path": "/form/email" }, "placeholder": "Enter email",
+        "@checks": [
+          { "condition": { "@call": "email", "args": { "value": { "@path": "/form/email" } } }, "message": "Invalid email" }
+        ] },
+      { "id": "field_age", "component": "TextField", "label": "Age (numeric, and, not)",
+        "value": { "@path": "/form/age" }, "placeholder": "Enter age",
+        "@checks": [
+          { "condition": { "@call": "and", "args": { "values": [
+              { "@call": "numeric", "args": { "value": { "@path": "/form/age" }, "min": 0, "max": 120 } },
+              { "@call": "not", "args": { "value": false } } ] } }, "message": "Age must be 0-120" }
+        ] },
+      { "id": "field_city", "component": "TextField", "label": "City (or)",
+        "value": { "@path": "/form/city" }, "placeholder": "Enter city",
+        "@checks": [
+          { "condition": { "@call": "or", "args": { "values": [
+              { "@call": "required", "args": { "value": { "@path": "/form/city" } } },
+              { "@call": "length", "args": { "value": { "@path": "/form/city" }, "min": 1, "max": 10 } } ] } }, "message": "City invalid" }
+        ] },
+      { "id": "check1", "component": "CheckBox", "label": "Agree to terms", "value": { "@path": "/form/agree" } },
+      { "id": "choice1", "component": "ChoicePicker", "label": "Pick one", "variant": "mutuallyExclusive",
+        "options": [
+          { "label": "Option A", "value": "a" },
+          { "label": "Option B", "value": "b" },
+          { "label": "Option C", "value": "c" } ],
+        "value": { "@path": "/form/choice" } },
+      { "id": "slider1", "component": "Slider", "label": "Level", "min": 0, "max": 10, "value": { "@path": "/form/level" } },
+      { "id": "dt1", "component": "DateTimeInput", "label": "Appointment", "value": { "@path": "/form/when" }, "enableDate": true, "enableTime": true },
+      { "id": "sec_funcs", "component": "Column", "children": ["f_string", "f_number", "f_currency", "f_date", "f_plural"] },
+      { "id": "f_string", "component": "Text", "text": { "@call": "formatString", "args": { "value": "formatString: ${/form/name} (${/form/level})" } } },
+      { "id": "f_number", "component": "Text", "text": { "@call": "formatNumber", "args": { "value": 1234.5, "decimals": 2 } } },
+      { "id": "f_currency", "component": "Text", "text": { "@call": "formatCurrency", "args": { "value": 1234.5, "currency": "USD" } } },
+      { "id": "f_date", "component": "Text", "text": { "@call": "formatDate", "args": { "value": "2026-06-15T10:30:00Z", "format": "yyyy-MM-dd HH:mm" } } },
+      { "id": "f_plural", "component": "Text", "text": { "@call": "pluralize", "args": { "value": 3, "one": "item", "other": "items" } } }
+    ],
+    "dataModel": {
+      "form": {
+        "name": "Ada",
+        "email": "ada@example.com",
+        "age": 30,
+        "city": "London",
+        "agree": true,
+        "choice": "b",
+        "level": 3,
+        "when": "2026-06-15T10:30:00Z"
+      }
+    }
+  }
+}

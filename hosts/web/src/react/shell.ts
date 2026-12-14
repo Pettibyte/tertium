@@ -2,7 +2,18 @@
 
 /** A flat list in manifest order. The session, not the drawer, checks access. */
 export type ShellOptions = {
+  /** Absolute deployment directory, including the trailing slash. */
+  base?: string;
   drawer?: readonly { route: string; label: string }[];
+};
+
+/** Session translations cannot add or redirect manifest destinations. */
+export type DrawerLabels = {
+  open: string;
+  close: string;
+  navigation: string;
+  back: string;
+  entries: Record<string, string>;
 };
 
 /** `traverse` means the browser already shows the candidate URL. */
@@ -16,11 +27,20 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
   const window = document.defaultView;
   if (!window) throw new Error('Tertium routing requires a browser window');
   const { history, location } = window;
+  const base = options.base ?? '/';
+  const prefix = base.slice(0, -1);
+  // Only browser URLs carry the deployment prefix. Rust always sees app routes.
+  function routePath(pathname: string) {
+    return pathname.startsWith(base) ? pathname.slice(prefix.length) : null;
+  }
+  const initial = routePath(location.pathname);
+  if (initial === null) throw new Error('Tertium started outside its deployment directory');
   const shell = document.createElement('div');
   shell.dataset.tertiumShell = '';
   const outlet = document.createElement('div');
   outlet.dataset.tertiumOutlet = '';
   let dismissDrawer = () => {};
+  let updateLabels = (_labels: DrawerLabels) => {};
   const links: [HTMLAnchorElement, string][] = [];
 
   if (options.drawer?.length) {
@@ -43,12 +63,22 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
     for (const { route, label } of options.drawer) {
       const item = document.createElement('li');
       const link = document.createElement('a');
-      link.href = route;
+      link.href = location.origin + prefix + route;
       link.textContent = label;
       links.push([link, route]);
       item.append(link);
       list.append(item);
     }
+    // Update nodes in place so a language change does not discard focus.
+    updateLabels = labels => {
+      trigger.textContent = labels.open;
+      dismiss.textContent = labels.close;
+      drawer.setAttribute('aria-label', labels.navigation);
+      nav.setAttribute('aria-label', labels.navigation);
+      links.forEach(([link, route], index) => {
+        link.textContent = labels.entries[route] ?? options.drawer![index].label;
+      });
+    };
     nav.append(list);
     drawer.append(dismiss, nav);
     shell.append(trigger, drawer);
@@ -88,13 +118,17 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
       return; // Leave invalid links to the browser.
     }
     if (url.protocol !== location.protocol || url.origin !== location.origin) return;
+    const path = routePath(url.pathname);
+    if (path === null) return; // Another app may share this origin.
     event.preventDefault();
     dismissDrawer();
-    navigate(url.pathname, 'push');
+    navigate(path, 'push');
   }
 
   function popped() {
-    navigate(location.pathname, 'traverse');
+    // Browser history entries already contain the deployment directory.
+    const path = routePath(location.pathname);
+    if (path !== null) navigate(path, 'traverse');
   }
 
   shell.append(outlet);
@@ -104,19 +138,26 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
 
   return {
     outlet,
+    updateLabels,
+    setLanguage(language?: string) {
+      // The drawer and controls inherit the session language, not the document default.
+      if (language) shell.lang = language;
+      else shell.removeAttribute('lang');
+    },
     // A fresh root can ask the app for a saved route. An app-written root is explicit.
-    startupPath: location.pathname !== '/' || history.state?.[EXPLICIT_ROUTE] === true ? location.pathname : null,
+    startupPath: initial !== '/' || history.state?.[EXPLICIT_ROUTE] === true ? initial : null,
+    routePath,
     // Rust has resolved this path. Only this step changes browser history.
     commitHistory(path: string, mode: HistoryMode) {
       if (!path.startsWith('/')) throw new Error('Invalid Tertium route path');
       // A redirect during Back or Forward replaces the current entry, never pushes.
       if (mode === 'traverse') {
-        if (location.pathname === path) return;
+        if (location.pathname === prefix + path) return;
         mode = 'replace';
       }
       if (mode !== 'push' && mode !== 'replace') throw new Error('Invalid Tertium history mode');
       // Concatenate the origin so a path starting with two slashes stays on this origin.
-      const url = location.origin + path;
+      const url = location.origin + prefix + path;
       const state = { [EXPLICIT_ROUTE]: true };
       if (mode === 'push') history.pushState(state, '', url);
       else history.replaceState(state, '', url);

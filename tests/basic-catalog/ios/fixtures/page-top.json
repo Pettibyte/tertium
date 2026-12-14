@@ -1,0 +1,29 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "catalog_check",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["text_label", "text_bound", "div1", "sec_image", "sec_icon", "row1", "sec_column"] },
+      { "id": "text_label", "component": "Text", "text": "Text control:" },
+      { "id": "text_bound", "component": "Text", "text": { "@path": "/user/name" } },
+      { "id": "div1", "component": "Divider" },
+      { "id": "sec_image", "component": "Row", "children": ["image_label", "image1"] },
+      { "id": "image_label", "component": "Text", "text": "Image control:" },
+      { "id": "image1", "component": "Image", "url": { "@path": "/media/image" }, "description": "Terminal catalog image" },
+      { "id": "sec_icon", "component": "Row", "children": ["icon_label", "icon1"] },
+      { "id": "icon_label", "component": "Text", "text": "Icon control:" },
+      { "id": "icon1", "component": "Icon", "name": "check" },
+      { "id": "row1", "component": "Row", "children": ["row_a", "row_b"] },
+      { "id": "row_a", "component": "Text", "text": "Row child A" },
+      { "id": "row_b", "component": "Text", "text": "Row child B" },
+      { "id": "sec_column", "component": "Column", "children": ["col_a", "col_b"] },
+      { "id": "col_a", "component": "Text", "text": "Column child A" },
+      { "id": "col_b", "component": "Text", "text": "Column child B" }
+    ],
+    "dataModel": {
+      "user": { "name": "Ada Lovelace" },
+      "media": { "image": "terminal.png" }
+    }
+  }
+}

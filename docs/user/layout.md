@@ -20,6 +20,29 @@ In `Row` and `Column`, `justify` controls placement along the main axis and `ali
 
 For a worked example of a `Column`, see [Create your first page](pages.md). See the [A2UI Basic Catalog guide](https://a2ui.org/specification/v1.0-basic-catalog-implementation-guide/) for the full property reference.
 
+## Control a Tertium sheet from Rust
+
+Use `Sheet` when an action must finish before a form closes. The Web host presents a bottom sheet below 48rem and a side sheet on wider screens. The iOS host uses a native sheet.
+
+```json
+{
+  "id": "add_sheet",
+  "component": "Sheet",
+  "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json",
+  "open": { "@path": "/adding" },
+  "dismissible": { "@path": "/can_dismiss" },
+  "title": { "@path": "/labels/add" },
+  "dismiss": { "name": "cancel_add", "label": { "@path": "/labels/cancel" } },
+  "child": "location_form"
+}
+```
+
+The controller sets `adding` to open or close the sheet. `location_form` is the ID of a child component on the same surface. Bind the title and dismissal label to translated text.
+
+A user dismissal requests `cancel_add` with no arguments. In that action, clear the draft and set `adding` to false. During a write, set `can_dismiss` to false. If the write fails, restore dismissal and show the error. On success, set `adding` to false. This does not send a second dismissal action.
+
+To reset drafts on close, group the open flag and input values under one top-level model field, such as `editor`. Bind to `/editor/open` and `/editor/draft`. Replace `editor` with its closed default on dismissal. This sends the whole group, even if Rust never saw the renderer’s draft. Keep the pending flag separate so locking the sheet does not overwrite input.
+
 ## Proposed Tertium `FlexBox`
 
 `FlexBox` is a custom layout container under consideration, not a v1 commitment. It follows [Jetpack Compose FlexBox](https://developer.android.com/develop/adaptive-apps/guides/flexbox) by treating direction and wrapping as separate properties. It does not change the Basic Catalog or require a change to the A2UI protocol.

@@ -26,7 +26,7 @@ A2UI provides validation, accessibility, and a standard control library.
                     │
        ┌────────────┴────┬────────────────────┐
        │                 │                    │
-    Web host          iOS host         Android host*
+    Web host          iOS host         Android host (coming soon)*
        │                 │                    │
    React A2UI       SwiftUI A2UI     Jetpack Compose A2UI
        │                 │                    │
@@ -51,16 +51,13 @@ ttm dev web
 
 The app references the local checkout. `build web` writes static files to `dist/web/`. `dev web` serves the app on port `3000`. A valid label edit refreshes preview without rebuilding WASM. Keep generated files under `.tertium/` out of source control.
 
-## Run the Milestone 1 Web example
+## Control Library
 
-From the repository root in the [devcontainer](.devcontainer/README.md), run:
+Tertium supports all A2UI controls in the Basic Catalog. Additionally, Tertium ships with a small control library: 
 
-```sh
-npm --prefix hosts/web ci
-npm --prefix hosts/web run dev
-```
+- VisibilityContainer for showing/hiding child controls at runtime.
+- DataGrid for binding two-dimensional data to a responsive card or table UI.
+- Sheet for a responsive side sheet/bottom sheet control.
+- (Planned) FlexBox, a container that flows in one direction (horizontal or vertical) with wrapping. 
 
-Open `http://localhost:3000`. Enter `AB` and select **Check code**. The error appears without clearing the field. Add `C` and submit again. The status changes to **Code accepted.**
-
-Run `cargo test --workspace --locked` for the Rust tests. Run `npm --prefix hosts/web test` to build the example and test it in Chromium and Firefox. The [sample notes](samples/validation-form/README.md) explain the wiring and the remaining accessibility check.
-
+To add your own, read [custom controls](docs/user/custom-controls.md).

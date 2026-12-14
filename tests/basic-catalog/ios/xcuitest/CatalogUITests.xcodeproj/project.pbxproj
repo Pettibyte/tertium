@@ -1,0 +1,23 @@
+// !$*UTF8*$!
+// Hostless Simulator UI tests: drive the already-installed RendererProbe app by
+// bundle identifier. No Swift package dependency, so no build-plugin validation.
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        B10000000000000000000001 = {isa = PBXProject; buildConfigurationList = B10000000000000000000010; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = B10000000000000000000004; productRefGroup = B10000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (B10000000000000000000002);};
+        B10000000000000000000002 = {isa = PBXNativeTarget; name = CatalogUITests; productName = CatalogUITests; productReference = B10000000000000000000006; productType = "com.apple.product-type.bundle.ui-testing"; buildConfigurationList = B10000000000000000000011; buildPhases = (B10000000000000000000020); buildRules = (); dependencies = ();};
+        B10000000000000000000004 = {isa = PBXGroup; children = (B10000000000000000000040, B10000000000000000000005); sourceTree = "<group>";};
+        B10000000000000000000005 = {isa = PBXGroup; name = Products; children = (B10000000000000000000006); sourceTree = "<group>";};
+        B10000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = CatalogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;};
+        B10000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (B10000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
+        B10000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (B10000000000000000000014); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
+        B10000000000000000000013 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 6.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ONLY_ACTIVE_ARCH = YES; ALWAYS_SEARCH_USER_PATHS = NO;};};
+        B10000000000000000000014 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; PRODUCT_BUNDLE_IDENTIFIER = org.tertium.catalog-uitests; GENERATE_INFOPLIST_FILE = YES; TARGETED_DEVICE_FAMILY = "1,2";};};
+        B10000000000000000000020 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000050); runOnlyForDeploymentPostprocessing = 0;};
+        B10000000000000000000040 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/CatalogInteractions.swift; sourceTree = "<group>";};
+        B10000000000000000000050 = {isa = PBXBuildFile; fileRef = B10000000000000000000040;};
+    };
+    rootObject = B10000000000000000000001;
+}

@@ -10,6 +10,34 @@ use std::{
     task::Poll,
 };
 
+/// Session appearance. System follows subsequent platform changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeMode {
+    /// Follow the platform preference.
+    #[default]
+    System,
+    /// Always use the light palette.
+    Light,
+    /// Always use the dark palette.
+    Dark,
+}
+
+/// Localized shell text. Entries only relabel routes in the checked drawer.
+#[derive(Debug, Serialize)]
+pub struct DrawerLabels {
+    /// Accessible name for opening the drawer.
+    pub open: String,
+    /// Accessible name for dismissing the drawer.
+    pub close: String,
+    /// Label for the navigation region.
+    pub navigation: String,
+    /// Label for the native Back action.
+    pub back: String,
+    /// Display labels keyed by the generated route pattern.
+    pub entries: BTreeMap<String, String>,
+}
+
 type Completion = Rc<Cell<Option<Result<HostValue, RequestError>>>>;
 
 /// Supported host calls. A delay does not provide a network reactor.
@@ -145,6 +173,28 @@ impl PageContext {
         }
     }
 
+    /// Publish a session appearance override without changing the manifest.
+    pub fn set_theme_mode(&self, mode: ThemeMode) {
+        let mut mailbox = self.0.borrow_mut();
+        if mailbox.live {
+            mailbox.theme_mode = Some(mode);
+        }
+    }
+
+    /// Replace the translated labels without changing destinations or order.
+    pub fn set_drawer_labels(&self, labels: DrawerLabels) {
+        let mut mailbox = self.0.borrow_mut();
+        if mailbox.live {
+            mailbox.drawer_labels = Some(labels);
+        }
+    }
+
+    /// Drain shell changes before navigation invalidates the sending context.
+    pub(super) fn presentation(&self) -> (Option<ThemeMode>, Option<DrawerLabels>) {
+        let mut mailbox = self.0.borrow_mut();
+        (mailbox.theme_mode.take(), mailbox.drawer_labels.take())
+    }
+
     /// Identify startup (zero) or a mounted page.
     pub(super) fn id(&self) -> u32 {
         self.0.borrow().id
@@ -257,6 +307,8 @@ struct Mailbox {
     live: bool,
     next_request: u32,
     language_tag: Option<String>,
+    theme_mode: Option<ThemeMode>,
+    drawer_labels: Option<DrawerLabels>,
     requests: Vec<Request>,
     intent: Option<Intent>,
     pending: BTreeMap<u32, Pending>,

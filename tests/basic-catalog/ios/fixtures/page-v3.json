@@ -1,0 +1,74 @@
+{
+ "version": "1.0",
+ "createSurface": {
+  "surfaceId": "catalog_check",
+  "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+  "components": [
+   {
+    "id": "root",
+    "component": "Column",
+    "children": [
+     "field_name"
+    ]
+   },
+   {
+    "id": "field_name",
+    "component": "TextField",
+    "label": "Name (required, regex, length)",
+    "value": {
+     "@path": "/form/name"
+    },
+    "placeholder": "Enter name",
+    "@checks": [
+     {
+      "condition": {
+       "@call": "required",
+       "args": {
+        "value": {
+         "@path": "/form/name"
+        }
+       }
+      },
+      "message": "Name is required"
+     },
+     {
+      "condition": {
+       "@call": "regex",
+       "args": {
+        "value": {
+         "@path": "/form/name"
+        },
+        "pattern": "^[A-Za-z ]+$"
+       }
+      },
+      "message": "Letters only"
+     },
+     {
+      "condition": {
+       "@call": "length",
+       "args": {
+        "value": {
+         "@path": "/form/name"
+        },
+        "min": 2,
+        "max": 20
+       }
+      },
+      "message": "2 to 20 characters"
+     }
+    ]
+   }
+  ],
+  "dataModel": {
+   "form": {
+    "name": "Ada",
+    "email": "ada@example.com",
+    "age": 30,
+    "agree": true,
+    "choice": "b",
+    "level": 3,
+    "when": "2026-06-15T10:30:00Z"
+   }
+  }
+ }
+}

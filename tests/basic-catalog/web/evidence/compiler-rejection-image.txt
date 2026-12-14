@@ -1,0 +1,1 @@
+ttm: route /: /workspaces/tertium-ui/tests/basic-catalog/web/scratch/app/app/index.t.json: component "blocked_image": Image is not supported for target web

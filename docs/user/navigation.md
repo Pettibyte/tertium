@@ -21,6 +21,24 @@ Create the `/accounts` page before you add its entry. Tertium checks that each e
 
 The drawer is one flat list of links. It does not have sections, separators, or inline controls such as a light or dark mode toggle. Drawer entries do not grant access to a page. The controller policy applies to drawer links as it does to other navigation.
 
+### Localize the drawer
+
+During initialization or a language change, set the content language and supply the matching drawer text. For example, for a drawer with a Home entry:
+
+```rust
+// Labels change in place. The manifest still determines order and destinations.
+ctx.set_language_tag("es");
+ctx.set_drawer_labels(tertium::DrawerLabels {
+    open: "Abrir menú".into(),
+    close: "Cerrar menú".into(),
+    navigation: "Navegación".into(),
+    back: "Atrás".into(),
+    entries: [("/".into(), "Inicio".into())].into(),
+});
+```
+
+Each call replaces the previous translations. Missing routes use their manifest labels. The shell ignores labels for routes outside the drawer. Custom controls inherit the host locale. Supply translated text through their bindings.
+
 ## Navigate from a page action
 
 Use a generated route value instead of building a URL in Rust. For example, a row action can open an account detail page:

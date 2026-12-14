@@ -4,8 +4,8 @@ import { batchWrite, MessageProcessor, type ActionPayload, type Catalog, type Su
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { startRequest, type HostRequest, type Outcome } from '../requests.ts';
-import { mountShell, type HistoryMode, type ShellOptions } from './shell.ts';
-import { builtInCatalogs } from './catalogs.ts';
+import { mountShell, type DrawerLabels, type HistoryMode, type ShellOptions } from './shell.ts';
+import { builtInCatalogs, sessionCatalogs } from './catalogs.ts';
 import { mountTheme, type ThemeOptions } from './theme.ts';
 
 const MAX_QUEUED_EVENTS = 256;
@@ -20,6 +20,8 @@ type Batch = {
   messages: unknown[];
   requests: HostRequest[];
   languageTag?: string;
+  themeMode?: ThemeOptions['mode'];
+  drawerLabels?: DrawerLabels;
 };
 type Event =
   | ({ kind: 'action'; pageInstanceId: number } & Pick<ActionPayload, 'name' | 'surfaceId' | 'sourceComponentId' | 'context'>)
@@ -66,6 +68,7 @@ export function mountApp(
   { catalogs = builtInCatalogs, theme }: WebOptions = {},
 ): MountedApp {
   const document = container.ownerDocument;
+  const renderer = sessionCatalogs(catalogs);
   let shell: ReturnType<typeof mountShell>;
   let unmountTheme: (() => void) | undefined;
   let session: AppSession | undefined;
@@ -116,7 +119,7 @@ export function mountApp(
     const page = mount.pageInstanceId;
     if (!validId(page)) throw new Error('Invalid Tertium page');
     pageInstanceId = page;
-    processor = new MessageProcessor<ReactCatalogComponent>(catalogs, (action) => {
+    processor = new MessageProcessor<ReactCatalogComponent>(renderer.catalogs, (action) => {
       const { name, surfaceId, sourceComponentId, context } = action;
       enqueue({ kind: 'action', pageInstanceId: page, name, surfaceId, sourceComponentId, context });
     });
@@ -135,6 +138,11 @@ export function mountApp(
     }
     sequence = batch.sequence;
     const { history, mount, messages } = batch;
+    if (batch.languageTag !== undefined) {
+      try { [language] = Intl.getCanonicalLocales(batch.languageTag); } catch { language = undefined; }
+      renderer.setLanguage(language);
+      syncLanguage();
+    }
     if (history) shell.commitHistory(history.path, history.mode);
     if (mount) install(mount, messages);
     // Commit the entire initial model before the first render. Never copy drafts into Rust.
@@ -144,12 +152,11 @@ export function mountApp(
         if (processor!.processMessagesWithErrors(messages).length) throw new Error('Rejected A2UI batch');
       });
     }
-    if (batch.languageTag !== undefined) {
-      try { [language] = Intl.getCanonicalLocales(batch.languageTag); } catch { language = undefined; }
-      syncLanguage();
-    }
+    // Appearance and navigation labels outlive the current surface.
+    if (batch.themeMode !== undefined) container.dataset.tertiumMode = batch.themeMode;
+    if (batch.drawerLabels) shell.updateLabels(batch.drawerLabels);
     if (mount) {
-      shell.showRoute(history?.path ?? document.location.pathname, mount.state);
+      shell.showRoute(history?.path ?? shell.routePath(document.location.pathname) ?? '/', mount.state);
       if (mount.state === 'page') {
         surface = processor!.getSurfaces().get(mount.surfaceId);
         if (!surface) throw new Error('Missing Tertium surface');
@@ -191,6 +198,7 @@ export function mountApp(
 
   function syncLanguage() {
     // Language belongs to the session, not an editable model field.
+    shell.setLanguage(language);
     const page = shell.outlet.querySelector<HTMLElement>('[data-tertium-app]');
     if (!page) return;
     if (language) page.lang = language;
@@ -293,7 +301,9 @@ export function mountApp(
       if (destination.protocol !== location.protocol || destination.origin !== location.origin) {
         throw new Error('Tertium navigation requires a local URL');
       }
-      enqueue({ kind: 'navigate', path: destination.pathname, mode: replace ? 'replace' : 'push' });
+      const path = shell.routePath(destination.pathname);
+      if (path === null) throw new Error('Tertium navigation requires an in-app URL');
+      enqueue({ kind: 'navigate', path, mode: replace ? 'replace' : 'push' });
     },
   });
 }

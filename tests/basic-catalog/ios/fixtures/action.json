@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "action": {
+    "surfaceID": "catalog_check",
+    "sourceComponentID": "button1",
+    "name": "button_payload",
+    "context": { "name": "Ada" },
+    "timestamp": "2026-06-15T00:00:00Z"
+  }
+}

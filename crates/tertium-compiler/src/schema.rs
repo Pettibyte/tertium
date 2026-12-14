@@ -34,6 +34,17 @@ fn schemas() -> Result<&'static Schemas, String> {
         .map_err(Clone::clone)
 }
 
+/// Function calls use the pinned Basic Catalog, including in mixed surfaces.
+pub(super) fn function(name: &str) -> Result<&'static Value, String> {
+    let registry = schemas()?;
+    if name == "@index" {
+        return Ok(&registry.common["$defs"]["IndexSystemFunction"]);
+    }
+    registry.catalogs[BASIC_URI].schema["functions"]
+        .get(name)
+        .ok_or_else(|| format!("unknown catalog function {name:?}"))
+}
+
 fn parse(text: &str) -> Result<Value, String> {
     serde_json::from_str(text).map_err(|e| e.to_string())
 }
@@ -90,7 +101,18 @@ impl Schemas {
     /// Compile the complete registry without loading any remote resources.
     pub(super) fn build(mut catalogs: BTreeMap<String, Catalog>) -> Result<Self, String> {
         let message = parse(MESSAGE)?;
-        let common = parse(COMMON)?;
+        let mut common = parse(COMMON)?;
+        // Close the function envelope directly. The validator's lazy annotation pass
+        // loses the catalog URI and repeatedly evaluates nested calls. Leave both
+        // allOf checks in place for the function name, arguments and catalog ID.
+        let mut fields = common["$defs"]["FunctionCommon"]["properties"].clone();
+        fields["args"] = json!(true);
+        let call = common["$defs"]["FunctionCall"]
+            .as_object_mut()
+            .expect("pinned call envelope");
+        call.remove("unevaluatedProperties");
+        call.insert("properties".into(), fields);
+        call.insert("additionalProperties".into(), json!(false));
         for catalog in catalogs.values_mut() {
             rebase_common(&mut catalog.schema);
         }

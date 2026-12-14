@@ -1,0 +1,131 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "catalog_check",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["sec_text", "div1", "sec_image", "sec_icon", "sec_media", "row1", "sec_column", "list1", "card1", "tabs1", "modal1", "sec_button", "field_name", "field_email", "field_age", "check1", "choice1", "slider1", "dt1", "sec_funcs"] },
+
+      { "id": "sec_text", "component": "Row", "children": ["text_label", "text_bound"] },
+      { "id": "text_label", "component": "Text", "text": "Text control:" },
+      { "id": "text_bound", "component": "Text", "text": { "@path": "/user/name" } },
+
+      { "id": "div1", "component": "Divider" },
+
+      { "id": "sec_image", "component": "Row", "children": ["image_label", "image1"] },
+      { "id": "image_label", "component": "Text", "text": "Image control:" },
+      { "id": "image1", "component": "Image", "url": { "@path": "/media/image" }, "description": "Terminal catalog image" },
+
+      { "id": "sec_icon", "component": "Row", "children": ["icon_label", "icon1"] },
+      { "id": "icon_label", "component": "Text", "text": "Icon control:" },
+      { "id": "icon1", "component": "Icon", "name": "check" },
+
+      { "id": "sec_media", "component": "Row", "children": ["video1", "audio1"] },
+      { "id": "video1", "component": "Video", "url": { "@path": "/media/video" }, "posterUrl": { "@path": "/media/image" } },
+      { "id": "audio1", "component": "AudioPlayer", "url": { "@path": "/media/audio" }, "description": "Catalog tone" },
+
+      { "id": "row1", "component": "Row", "children": ["row_a", "row_b"] },
+      { "id": "row_a", "component": "Text", "text": "Row child A" },
+      { "id": "row_b", "component": "Text", "text": "Row child B" },
+
+      { "id": "sec_column", "component": "Column", "children": ["col_a", "col_b"] },
+      { "id": "col_a", "component": "Text", "text": "Column child A" },
+      { "id": "col_b", "component": "Text", "text": "Column child B" },
+
+      { "id": "list1", "component": "List", "children": ["list_row1", "list_row2"], "direction": "vertical" },
+      { "id": "list_row1", "component": "Row", "children": ["list_text1", "list_action1"] },
+      { "id": "list_text1", "component": "Text", "text": "List row one" },
+      { "id": "list_action1", "component": "Button", "child": "list_action1_label",
+        "action": { "event": { "name": "list_row_tap", "context": { "row": "one" } } } },
+      { "id": "list_action1_label", "component": "Text", "text": "Tap 1" },
+      { "id": "list_row2", "component": "Row", "children": ["list_text2", "list_action2"] },
+      { "id": "list_text2", "component": "Text", "text": "List row two" },
+      { "id": "list_action2", "component": "Button", "child": "list_action2_label",
+        "action": { "event": { "name": "list_row_tap", "context": { "row": "two" } } } },
+      { "id": "list_action2_label", "component": "Text", "text": "Tap 2" },
+
+      { "id": "card1", "component": "Card", "child": "card_inner" },
+      { "id": "card_inner", "component": "Column", "children": ["card_title", "card_body"] },
+      { "id": "card_title", "component": "Text", "text": "Card title" },
+      { "id": "card_body", "component": "Text", "text": "Card nested body" },
+
+      { "id": "tabs1", "component": "Tabs", "tabs": [
+        { "title": "First", "child": "tabs_a" },
+        { "title": "Second", "child": "tabs_b" } ] },
+      { "id": "tabs_a", "component": "Text", "text": "First tab content" },
+      { "id": "tabs_b", "component": "Text", "text": "Second tab content" },
+
+      { "id": "modal1", "component": "Modal", "trigger": "modal_trigger", "content": "modal_content" },
+      { "id": "modal_trigger", "component": "Button", "child": "modal_trigger_label",
+        "action": { "event": { "name": "open_modal", "context": {} } } },
+      { "id": "modal_trigger_label", "component": "Text", "text": "Open modal" },
+      { "id": "modal_content", "component": "Column", "children": ["modal_title", "modal_body"] },
+      { "id": "modal_title", "component": "Text", "text": "Modal title" },
+      { "id": "modal_body", "component": "Text", "text": "Modal body content" },
+
+      { "id": "sec_button", "component": "Row", "children": ["button1", "button1_label"] },
+      { "id": "button1", "component": "Button", "child": "button1_label",
+        "action": { "event": { "name": "button_payload", "context": { "name": { "@path": "/form/name" } } } } },
+      { "id": "button1_label", "component": "Text", "text": "Send payload" },
+
+      { "id": "field_name", "component": "TextField", "label": "Name (required, regex, length)",
+        "value": { "@path": "/form/name" }, "placeholder": "Enter name",
+        "@checks": [
+          { "condition": { "@call": "required", "args": { "value": { "@path": "/form/name" } } }, "message": "Name is required" },
+          { "condition": { "@call": "regex", "args": { "value": { "@path": "/form/name" }, "pattern": "^[A-Za-z ]+$" } }, "message": "Letters only" },
+          { "condition": { "@call": "length", "args": { "value": { "@path": "/form/name" }, "min": 2, "max": 20 } }, "message": "2 to 20 characters" }
+        ] },
+      { "id": "field_email", "component": "TextField", "label": "Email",
+        "value": { "@path": "/form/email" }, "placeholder": "Enter email",
+        "@checks": [
+          { "condition": { "@call": "email", "args": { "value": { "@path": "/form/email" } } }, "message": "Invalid email" }
+        ] },
+      { "id": "field_age", "component": "TextField", "label": "Age (numeric, and/or/not)",
+        "value": { "@path": "/form/age" }, "placeholder": "Enter age",
+        "@checks": [
+          { "condition": { "@call": "and", "args": { "values": [
+              { "@call": "numeric", "args": { "value": { "@path": "/form/age" }, "min": 0, "max": 120 } },
+              { "@call": "not", "args": { "value": false } } ] } }, "message": "Age must be 0-120" }
+        ] },
+
+      { "id": "check1", "component": "CheckBox", "label": "Agree to terms", "value": { "@path": "/form/agree" } },
+
+      { "id": "choice1", "component": "ChoicePicker", "label": "Pick one", "variant": "mutuallyExclusive",
+        "options": [
+          { "label": "Option A", "value": "a" },
+          { "label": "Option B", "value": "b" },
+          { "label": "Option C", "value": "c" } ],
+        "value": { "@path": "/form/choice" } },
+
+      { "id": "slider1", "component": "Slider", "label": "Level", "min": 0, "max": 10, "value": { "@path": "/form/level" } },
+
+      { "id": "dt1", "component": "DateTimeInput", "label": "Appointment", "value": { "@path": "/form/when" }, "enableDate": true, "enableTime": true },
+
+      { "id": "sec_funcs", "component": "Column", "children": ["f_string", "f_number", "f_currency", "f_date", "f_plural", "f_openurl"] },
+      { "id": "f_string", "component": "Text", "text": { "@call": "formatString", "args": { "value": "formatString: ${/form/name} (${/form/level})" } } },
+      { "id": "f_number", "component": "Text", "text": { "@call": "formatNumber", "args": { "value": 1234.5, "decimals": 2 } } },
+      { "id": "f_currency", "component": "Text", "text": { "@call": "formatCurrency", "args": { "value": 1234.5, "currency": "USD" } } },
+      { "id": "f_date", "component": "Text", "text": { "@call": "formatDate", "args": { "value": "2026-06-15T10:30:00Z", "format": "yyyy-MM-dd HH:mm" } } },
+      { "id": "f_plural", "component": "Text", "text": { "@call": "pluralize", "args": { "value": 3, "one": "item", "other": "items" } } },
+      { "id": "f_openurl", "component": "Text", "text": { "@call": "formatString", "args": { "value": "openUrl target: ${/media/link}" } } }
+    ],
+    "dataModel": {
+      "user": { "name": "Ada Lovelace" },
+      "form": {
+        "name": "Ada",
+        "email": "ada@example.com",
+        "age": 30,
+        "agree": true,
+        "choice": "b",
+        "level": 3,
+        "when": "2026-06-15T10:30:00Z"
+      },
+      "media": {
+        "image": "terminal.png",
+        "video": "catalog-clip.mp4",
+        "audio": "catalog-tone.m4a",
+        "link": "https://example.com/safe-target"
+      }
+    }
+  }
+}

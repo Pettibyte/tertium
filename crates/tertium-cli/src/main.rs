@@ -54,6 +54,10 @@ fn run() -> Result<(), String> {
                 preview(&cwd, &web, project, contracts, screens, initial)
             } else {
                 command(&web, "npm", &["exec", "--", "vite", "build"])?;
+                // GitHub Pages serves this entry at the original URL for missing paths.
+                let bundle = project.root.join("dist/web");
+                fs::copy(bundle.join("index.html"), bundle.join("404.html"))
+                    .map_err(|err| format!("Cannot create Web fallback: {err}"))?;
                 println!("Web bundle: dist/web/");
                 Ok(())
             }

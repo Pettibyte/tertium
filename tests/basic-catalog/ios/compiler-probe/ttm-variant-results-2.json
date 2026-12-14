@@ -1,0 +1,7 @@
+{
+ "Z_textfield_plain": "PASS",
+ "Q2_list_text": "REJECT: ttm: route /: /workspaces/tertium-ui/tests/basic-catalog/ios/compiler-probe/app/index.t.json: component \"xt\" (https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json, Text): text: binding \"label\": no field or list index \"label\" in the Rust model",
+ "W_choice": "REJECT: ttm: route /: /workspaces/tertium-ui/tests/basic-catalog/ios/compiler-probe/app/index.t.json: component \"x\" (https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json, ChoicePicker): value: binding \"/choice\": expected [\"string\"], found \"string\"",
+ "X_slider": "REJECT: ttm: route /: /workspaces/tertium-ui/tests/basic-catalog/ios/compiler-probe/app/index.t.json: component \"x\": Slider is not supported for target ios",
+ "Y_datetime": "REJECT: ttm: route /: /workspaces/tertium-ui/tests/basic-catalog/ios/compiler-probe/app/index.t.json: component \"x\": DateTimeInput is not supported for target ios"
+}

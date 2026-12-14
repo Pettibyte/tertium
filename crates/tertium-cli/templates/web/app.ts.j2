@@ -17,5 +17,5 @@ const screens = preview.screens;
 const screens = undefined;
 {% endif %}
 await init();
-const close = mountApp(document.querySelector('#app'), open_web_app_session, screens, {{ namespace }}, {drawer: {{ drawer }}}, {catalogs, theme: {{ theme }}});
+const close = mountApp(document.querySelector('#app'), open_web_app_session, screens, {{ namespace }}, {drawer: {{ drawer }}, base: import.meta.env.BASE_URL}, {catalogs, theme: {{ theme }}});
 window.addEventListener('pagehide', (event) => { if (!event.persisted) close(); });

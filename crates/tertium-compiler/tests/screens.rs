@@ -11,6 +11,53 @@ const TERTIUM: &str = "https://tertium.dev/catalogs/tertium/v1/catalog.json";
 const PATH: &str = "app/test.t.json";
 const COMPONENTS: &str = "/createSurface/components";
 
+#[test]
+fn generated_host_fixture_covers_the_pinned_catalog() {
+    // A catalog upgrade must not silently add untested components or functions.
+    use std::collections::BTreeSet;
+    fn collect(value: &Value, key: &str, names: &mut BTreeSet<String>) {
+        // Calls can appear inside other calls, checks, and action contexts.
+        match value {
+            Value::Object(fields) => {
+                if let Some(name) = value[key].as_str() {
+                    names.insert(name.to_owned());
+                }
+                for child in fields.values() {
+                    collect(child, key, names);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    collect(item, key, names);
+                }
+            }
+            _ => {}
+        }
+    }
+    let catalog: Value = serde_json::from_str(include_str!(
+        "../../../vendor/a2ui/catalogs/basic/v1/catalog.json"
+    ))
+    .unwrap();
+    for (key, section) in [("component", "components"), ("@call", "functions")] {
+        let mut names = BTreeSet::new();
+        for screen in [
+            include_str!("../../../tests/basic-catalog/fixture/index.t.json"),
+            include_str!("../../../tests/basic-catalog/fixture/catalog.t.json"),
+        ] {
+            collect(&serde_json::from_str(screen).unwrap(), key, &mut names);
+        }
+        assert_eq!(
+            names,
+            catalog[section]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect()
+        );
+    }
+}
+
 fn surface(components: Value) -> Value {
     json!({"version":"1.0", "createSurface":{"surfaceId":"test", "catalogId":BASIC, "components":components}})
 }
@@ -29,6 +76,101 @@ fn fail(ui: &Value, text: &[&str]) {
     for needle in text {
         assert!(error.contains(needle), "expected {needle:?} in {error:?}");
     }
+}
+
+#[test]
+fn typed_catalog_functions() {
+    // A lazy validator used to panic on /functions/required even for formatNumber.
+    let mut ui = surface(json!([{"id":"root","component":"Text","text":{
+        "@call":"formatNumber","args":{"value":{"@path":"/count"}}
+    }}]));
+    pass(&ui);
+    let text = "/createSurface/components/0/text";
+    ui.pointer_mut(text).unwrap()["args"]["value"] = json!({"@path":"/name"});
+    fail(&ui, &["/name", "number", "string"]);
+    *ui.pointer_mut(text).unwrap() = json!({"@call":"not","args":{"value":false}});
+    fail(&ui, &["boolean", "string"]);
+    *ui.pointer_mut(text).unwrap() = json!({"@call":"formatCurrency","args":{"value":1}});
+    fail(&ui, &["A2UI schema"]);
+}
+
+#[test]
+fn all_catalog_functions_check_nested_bindings_and_return_types() {
+    // Validation results and boolean expressions are both legal check conditions.
+    let mut ui = surface(
+        json!([{"id":"root","component":"TextField","label":"Name","value":{"@path":"/name"},"@checks":[
+            {"condition":{"@call":"required","args":{"value":{"@path":"/name"}}}},
+            {"condition":{"@call":"regex","args":{"value":{"@path":"/name"},"pattern":"[a-z]"}}},
+            {"condition":{"@call":"email","args":{"value":{"@path":"/name"}}}},
+            {"condition":{"@call":"length","args":{"value":{"@path":"/name"},"min":1}}},
+            {"condition":{"@call":"numeric","args":{"value":{"@path":"/count"},"min":0}}},
+            {"condition":{"@call":"and","args":{"values":[{"@call":"not","args":{"value":false}},{"@call":"or","args":{"values":[false,{"@path":"/enabled"}]}}]}}}
+        ]}]),
+    );
+    pass(&ui);
+    ui.pointer_mut("/createSurface/components/0/@checks/5/condition/args/values/1/args/values/1")
+        .unwrap()["@path"] = json!("/count");
+    fail(&ui, &["boolean", "/count"]);
+    ui.pointer_mut("/createSurface/components/0/@checks/0/condition/args/value")
+        .unwrap()["@path"] = json!("/unknown");
+    fail(&ui, &["/unknown"]);
+    for call in [
+        json!({"@call":"formatString","args":{"value":{"@path":"/name"}}}),
+        json!({"@call":"formatCurrency","args":{"value":{"@path":"/count"},"currency":"USD"}}),
+        json!({"@call":"formatDate","args":{"value":{"@path":"/name"},"format":"yyyy-MM-dd"}}),
+        json!({"@call":"pluralize","args":{"value":{"@path":"/count"},"one":"row","other":"rows"}}),
+    ] {
+        pass(&surface(
+            json!([{"id":"root","component":"Text","text":call}]),
+        ));
+    }
+}
+
+#[test]
+fn function_arguments_use_the_callers_template_scope() {
+    // The index is a protocol function, not a Basic Catalog extension.
+    let index = json!({"@call":"@index","args":{"offset":1}});
+    let number = json!({"@call":"formatNumber","args":{"value":index}});
+    fail(
+        &surface(json!([{"id":"root","component":"Text","text":number}])),
+        &["@index", "template"],
+    );
+    let mut ui = surface(json!([
+        {"id":"root","component":"List","children":{"componentId":"row","path":"/rows"}},
+        {"id":"row","component":"Text","text":number}
+    ]));
+    pass(&ui);
+    let text = "/createSurface/components/1/text";
+    *ui.pointer_mut(text).unwrap() =
+        json!({"@call":"formatString","catalogId":BASIC,"args":{"value":{"@path":"title"}}});
+    pass(&ui);
+    ui.pointer_mut(text).unwrap()["args"]["value"]["@path"] = json!("name");
+    fail(&ui, &["name"]);
+    ui.pointer_mut(text).unwrap()["catalogId"] = json!(TERTIUM);
+    fail(&ui, &["catalog"]);
+}
+
+#[test]
+fn renderer_actions_do_not_register_rust_handlers() {
+    // Opening an external link must be an action, not an expression in a text label.
+    let mut ui = surface(json!([
+        {"id":"root","component":"Button","child":"title","action":{"functionCall":{"@call":"openUrl","args":{"url":"https://example.com/"}}}},
+        {"id":"title","component":"Text","text":"Site"}
+    ]));
+    pass(&ui);
+    let dir = project_dir(&json!({"name":"Test","targets":["web"]}));
+    let project = discover(dir.path()).unwrap();
+    assert!(
+        action_sources(&project, Path::new(PATH), &ui)
+            .unwrap()
+            .is_empty()
+    );
+    ui.pointer_mut("/createSurface/components/0/action/functionCall/args")
+        .unwrap()["url"] = json!({"@path":"/count"});
+    fail(&ui, &["/count", "string"]);
+    *ui.pointer_mut("/createSurface/components/0/action/functionCall")
+        .unwrap() = json!({"@call":"formatNumber","args":{"value":42}});
+    fail(&ui, &["void", "string"]);
 }
 
 #[test]
@@ -79,12 +221,10 @@ fn uses_catalog_and_message_schema_constraints() {
 
 #[test]
 fn distinguishes_schema_and_web_support() {
-    fail(
-        &surface(
-            json!([{ "id":"root", "component":"Video", "url":"https://example.test/video.mp4" }]),
-        ),
-        &["root", "Video", "not supported", "target web"],
-    );
+    // Catalog membership permits Video, but its schema still requires a URL.
+    pass(&surface(
+        json!([{ "id":"root", "component":"Video", "url":"https://example.test/video.mp4" }]),
+    ));
     fail(
         &surface(json!([{ "id":"root", "component":"Video" }])),
         &["A2UI schema", "url"],

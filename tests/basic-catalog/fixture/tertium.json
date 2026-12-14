@@ -1,0 +1,5 @@
+{
+  "name": "Basic catalog fixture",
+  "targets": ["web", "ios"],
+  "ios": { "bundleId": "org.tertium.catalog-check" }
+}

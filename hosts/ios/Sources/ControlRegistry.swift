@@ -20,6 +20,8 @@ struct ControlAction {
 }
 
 extension EnvironmentValues {
+    // A presentation started during a theme change can inherit the old window scheme.
+    @Entry var tertiumPreferredScheme: ColorScheme? = nil
     @Entry var tertiumAction: (@MainActor (ControlAction) -> Void)? = nil
 }
 

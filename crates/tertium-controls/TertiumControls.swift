@@ -1,4 +1,4 @@
-// Implements Tertium's visibility container and data grid with native SwiftUI views.
+// Render Tertium catalog containers and data grids using native SwiftUI views.
 import A2UICore
 import A2UISwiftUI
 import OrderedJSON
@@ -9,9 +9,50 @@ import SwiftUI
         // Only this package knows its component names and SwiftUI views.
         switch name {
         case "VisibilityContainer": AnyView(VisibilityContainer(node: node))
+        case "Sheet": AnyView(TertiumSheet(node: node))
         case "DataGrid": AnyView(TertiumDataGrid(node: node))
         default: AnyView(EmptyView())
         }
+    }
+}
+
+private struct TertiumSheet: View {
+    let node: Node
+    @Environment(\.tertiumAction) private var dispatch
+    @Environment(\.tertiumPreferredScheme) private var preferredScheme
+    private struct Dismiss: Encodable {}
+
+    private func requestDismissal() {
+        // Only the controller changes open. A successful save needs no dismissal event.
+        guard node.bool(for: "open") == true, node.bool(for: "dismissible") == true,
+              let name = node.dictionary(for: "dismiss")?["name"] as? String,
+              let action = try? ControlAction(source: node.id, name: name, payload: Dismiss()) else { return }
+        dispatch?(action)
+    }
+
+    var body: some View {
+        // Read the binding here so model changes invalidate the presenting view.
+        let open = node.bool(for: "open") == true
+        let enabled = node.bool(for: "dismissible") == true
+        let label = node.dictionary(for: "dismiss")?["label"] as? DataBinding<String>
+        Color.clear.frame(width: 0, height: 0)
+            .sheet(isPresented: Binding(get: { open }, set: { if !$0 { requestDismissal() } })) {
+                NavigationStack {
+                    ScrollView {
+                        if let child = node.child(for: "child") {
+                            ComponentNodeView(node: child).padding()
+                        }
+                    }
+                    .navigationTitle(node.string(for: "title") ?? "")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(label?.value ?? "") { requestDismissal() }.disabled(!enabled)
+                        }
+                    }
+                }
+                .preferredColorScheme(preferredScheme)
+                .interactiveDismissDisabled(!enabled)
+            }
     }
 }
 

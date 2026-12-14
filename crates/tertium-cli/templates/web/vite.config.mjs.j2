@@ -1,6 +1,13 @@
 import {defineConfig} from 'vite';
 
+// Use the same absolute deployment path for assets and client routes.
+const base = process.env.TERTIUM_WEB_BASE ?? '/';
+if (!/^\/(?:[\w.-]+\/)*$/.test(base) || base.split('/').some(part => part === '.' || part === '..')) {
+  throw new Error('TERTIUM_WEB_BASE must be an absolute directory path such as /weather/');
+}
+
 export default defineConfig({
+  base,
   esbuild: {jsx: 'automatic'},
   // App controls import the same renderer and React as the generated host.
   resolve: {dedupe: ['@a2ui/react', '@a2ui/web_core', 'react', 'react-dom', 'zod']},

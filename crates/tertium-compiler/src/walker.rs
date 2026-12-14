@@ -4,7 +4,6 @@
 use crate::{
     controls::ControlComponent,
     schema::{COMMON_URI, Schemas, fragment_token},
-    screen::unsupported_call,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -199,6 +198,9 @@ impl<'a> Walker<'a> {
                     continue;
                 }
                 Some("DynamicString") => json!("string"),
+                Some("CheckRule/properties/condition") if value.get("@call").is_some() => {
+                    json!("condition")
+                }
                 Some("DynamicBoolean" | "CheckRule/properties/condition") => json!("boolean"),
                 Some("DynamicNumber") => json!("number"),
                 Some("DynamicStringList") => json!(["string"]),
@@ -215,7 +217,11 @@ impl<'a> Walker<'a> {
                 return Err(format!("{path}: ambiguous event type"));
             }
             if let Some(call) = value.get("functionCall") {
-                return Err(unsupported_call(call));
+                // Renderer actions have no Rust handler or dispatch source.
+                self.uses
+                    .bindings
+                    .push((path.to_owned(), call, json!("void")));
+                return Ok(());
             }
             let event = &value["event"];
             self.uses
@@ -223,10 +229,7 @@ impl<'a> Walker<'a> {
                 .push((action_name(event)?, Action::Context(event)));
             return Ok(());
         }
-        if value.get("@call").is_some() {
-            return Err(unsupported_call(value));
-        }
-        if value.get("@path").is_some() {
+        if value.get("@call").is_some() || value.get("@path").is_some() {
             let ty = expected.ok_or_else(|| format!("{path}: binding needs a type descriptor"))?;
             self.uses.bindings.push((path.to_owned(), value, ty));
             return Ok(());

@@ -99,6 +99,8 @@ pub(super) enum Intent {
 pub(super) struct Routing {
     routes: Vec<Rc<RouteSpec>>,
     startup: Option<StartupHook>,
+    // Page zero must finish initialization before any route's access check runs.
+    pub(super) initializing: Option<Option<String>>,
     resolving: Option<Saved>,
     on_sign_in: bool,
     resume: Option<Route>,
@@ -202,15 +204,21 @@ impl Routing {
         }))
     }
 
+    /// Validate before accepting a deferred link, not on an unrelated response turn.
+    pub(super) fn validate_path(path: &str) -> Result<(), SessionError> {
+        if !path.starts_with('/') || path.contains('\\') || path.chars().any(char::is_control) {
+            return Err(SessionError::InvalidRoute);
+        }
+        Ok(())
+    }
+
     /// A malformed URL is rejected; a well-formed unknown path mounts the shell.
     pub(super) fn url(
         &mut self,
         path: String,
         mode: NavigationMode,
     ) -> Result<Option<Entry>, SessionError> {
-        if !path.starts_with('/') || path.contains('\\') || path.chars().any(char::is_control) {
-            return Err(SessionError::InvalidRoute);
-        }
+        Self::validate_path(&path)?;
         match self.find(&path) {
             Some(route) => self.check(route, path, mode, false),
             None => Ok(Some(Entry {

@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "catalog_check",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["list1", "card1", "tabs1", "modal1"] },
+      { "id": "list1", "component": "List", "children": { "componentId": "list_row_tpl", "path": "/items" }, "direction": "vertical" },
+      { "id": "list_row_tpl", "component": "Row", "children": ["list_tpl_text", "list_tpl_btn"] },
+      { "id": "list_tpl_text", "component": "Text", "text": { "@path": "label" } },
+      { "id": "list_tpl_btn", "component": "Button", "child": "list_tpl_btn_label",
+        "action": { "event": { "name": "list_row_tap", "context": { "label": { "@path": "label" } } } } },
+      { "id": "list_tpl_btn_label", "component": "Text", "text": "Tap" },
+      { "id": "card1", "component": "Card", "child": "card_inner" },
+      { "id": "card_inner", "component": "Column", "children": ["card_title", "card_body"] },
+      { "id": "card_title", "component": "Text", "text": "Card title" },
+      { "id": "card_body", "component": "Text", "text": "Card nested body" },
+      { "id": "tabs1", "component": "Tabs", "tabs": [
+        { "title": "First", "child": "tabs_a" },
+        { "title": "Second", "child": "tabs_b" } ] },
+      { "id": "tabs_a", "component": "Text", "text": "First tab content" },
+      { "id": "tabs_b", "component": "Text", "text": "Second tab content" },
+      { "id": "modal1", "component": "Modal", "trigger": "modal_trigger", "content": "modal_content" },
+      { "id": "modal_trigger", "component": "Button", "child": "modal_trigger_label",
+        "action": { "event": { "name": "open_modal", "context": {} } } },
+      { "id": "modal_trigger_label", "component": "Text", "text": "Open modal" },
+      { "id": "modal_content", "component": "Column", "children": ["modal_title", "modal_body"] },
+      { "id": "modal_title", "component": "Text", "text": "Modal title" },
+      { "id": "modal_body", "component": "Text", "text": "Modal body content" }
+    ],
+    "dataModel": {
+      "items": [
+        { "label": "Template row one" },
+        { "label": "Template row two" },
+        { "label": "Template row three" }
+      ]
+    }
+  }
+}

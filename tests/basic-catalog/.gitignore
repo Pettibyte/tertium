@@ -1,0 +1,7 @@
+# Local compiler and renderer output from disposable conformance probes.
+**/.tertium/
+**/target/
+**/node_modules
+**/dist/
+**/*.xcresult/
+**/DerivedData/

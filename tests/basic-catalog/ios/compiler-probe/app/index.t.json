@@ -1,0 +1,50 @@
+{
+ "version": "1.0",
+ "createSurface": {
+  "surfaceId": "probe_root",
+  "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+  "components": [
+   {
+    "id": "root",
+    "component": "Column",
+    "children": [
+     "t",
+     "b",
+     "bl",
+     "x"
+    ]
+   },
+   {
+    "id": "t",
+    "component": "Text",
+    "text": "probe"
+   },
+   {
+    "id": "b",
+    "component": "Button",
+    "child": "bl",
+    "action": {
+     "event": {
+      "name": "button_payload",
+      "context": {}
+     }
+    }
+   },
+   {
+    "id": "bl",
+    "component": "Text",
+    "text": "Tap"
+   },
+   {
+    "id": "x",
+    "component": "DateTimeInput",
+    "label": "d",
+    "value": {
+     "@path": "/when"
+    },
+    "enableDate": true,
+    "enableTime": true
+   }
+  ]
+ }
+}

@@ -7,6 +7,34 @@ use tertium_controls::{Grid, catalog};
 fn generated_schema_preserves_the_original_wire_contract() {
     // The named action is now reusable. Inline it for this structural comparison only.
     let mut wire = catalog()["catalog"].take();
+    // The historical fixture predates Sheet. Check its new contract separately.
+    let sheet = wire["components"]
+        .as_object_mut()
+        .unwrap()
+        .remove("Sheet")
+        .unwrap();
+    assert_eq!(
+        sheet["required"],
+        json!([
+            "component",
+            "open",
+            "dismissible",
+            "title",
+            "dismiss",
+            "child"
+        ])
+    );
+    assert_eq!(
+        sheet["properties"]["dismiss"]["$ref"],
+        "#/$defs/NamedAction"
+    );
+    assert_eq!(
+        wire["$defs"]["anyComponent"]["oneOf"]
+            .as_array_mut()
+            .unwrap()
+            .pop(),
+        Some(json!({"$ref":"#/components/Sheet"}))
+    );
     let items = &wire["components"]["DataGrid"]["properties"]["actions"]["items"];
     assert_eq!(items, &json!({"$ref": "#/$defs/NamedAction"}));
     let action = wire["$defs"]
@@ -32,6 +60,7 @@ fn private_types_come_from_page_models() {
         controls["DataGrid"]["events"],
         json!({"actions":{"row_id":"string"}})
     );
-    assert_eq!(controls.as_object().unwrap().len(), 2);
+    assert_eq!(controls.as_object().unwrap().len(), 3);
+    assert_eq!(controls["Sheet"]["events"], json!({"dismiss":{}}));
     assert_eq!(controls["VisibilityContainer"]["bindings"], json!({}));
 }

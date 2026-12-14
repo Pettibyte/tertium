@@ -1,0 +1,4 @@
+
+thread 'main' (644863) panicked at /home/ubuntu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/jsonschema-0.33.0/src/keywords/unevaluated_properties.rs:197:18:
+Invalid schema during lazy compilation: ValidationError { instance: Null, kind: Referencing(PointerToNowhere { pointer: "/functions/required" }), instance_path: Location(""), schema_path: Location("") }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

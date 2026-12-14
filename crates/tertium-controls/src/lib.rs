@@ -31,7 +31,25 @@ struct DataGrid {
     actions: Vec<NamedAction<RowEvent>>,
 }
 
+/// User dismissal requests have no payload. The controller owns the open flag.
+#[derive(tertium::PageModel)]
+pub struct SheetDismiss {}
+
+#[allow(dead_code)]
+#[derive(Control)]
+#[control(
+    web = "../../hosts/web/src/react/sheet.tsx",
+    ios = "TertiumControls.swift"
+)]
+struct Sheet {
+    open: Dynamic<bool>,
+    dismissible: Dynamic<bool>,
+    title: Dynamic<String>,
+    dismiss: NamedAction<SheetDismiss>,
+    child: ComponentId,
+}
+
 catalog!(
     "https://tertium.dev/catalogs/tertium/v1/catalog.json",
-    [VisibilityContainer, DataGrid]
+    [VisibilityContainer, DataGrid, Sheet]
 );

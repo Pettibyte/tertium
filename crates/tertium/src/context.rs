@@ -46,6 +46,21 @@ impl<A> StartupContext<A> {
         }
     }
 
+    /// Set the language before the first surface mounts.
+    pub fn set_language_tag(&self, tag: impl Into<String>) {
+        self.page.set_language_tag(tag.into());
+    }
+
+    /// Apply a session appearance, independent of storage.
+    pub fn set_theme_mode(&self, mode: crate::ThemeMode) {
+        self.page.set_theme_mode(mode);
+    }
+
+    /// Supply translated navigation labels before the first mount.
+    pub fn set_drawer_labels(&self, labels: crate::DrawerLabels) {
+        self.page.set_drawer_labels(labels);
+    }
+
     /// Get the host capabilities available during startup.
     pub fn system(&self) -> System {
         System {
@@ -125,7 +140,17 @@ impl<M, A, L> ActionContext<M, A, L> {
 
     /// Set the content language for the host without a model field.
     pub fn set_language_tag(&self, tag: impl Into<String>) {
-        self.scope.page.set_language_tag(tag.into());
+        self.scope.set_language_tag(tag);
+    }
+
+    /// Change the appearance of this session without recreating the page.
+    pub fn set_theme_mode(&self, mode: crate::ThemeMode) {
+        self.scope.set_theme_mode(mode);
+    }
+
+    /// Relabel the current drawer in manifest order.
+    pub fn set_drawer_labels(&self, labels: crate::DrawerLabels) {
+        self.scope.set_drawer_labels(labels);
     }
 
     /// Request a destination in a new history entry.

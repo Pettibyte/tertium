@@ -3,7 +3,6 @@ import BasicCatalogSwiftUI
 import SwiftUI
 
 struct NativeTheme: Decodable {
-    enum Mode: String, Decodable { case system, light, dark }
     enum Density: String, Decodable { case comfortable, compact }
     struct Colors: Decodable, Sendable {
         let primary: String
@@ -17,18 +16,21 @@ struct NativeTheme: Decodable {
         }
     }
 
-    let mode: Mode?
+    let mode: ThemeMode?
     let light: Colors?
     let dark: Colors?
     let density: Density?
     let textScale: Double?
 
+}
+
+extension ThemeMode {
     var scheme: ColorScheme? {
-        // A missing or system token follows the device appearance.
-        switch mode {
+        // System restores the platform preference, not the manifest override.
+        switch self {
         case .light: .light
         case .dark: .dark
-        case .system, nil: nil
+        case .system: nil
         }
     }
 }
@@ -44,7 +46,6 @@ struct NativeThemeModifier: ViewModifier {
                 .font(.system(size: bodySize * (theme.textScale ?? 1)))
                 .a2uiButtonStyle(PrimaryStyle(light: theme.light, dark: theme.dark,
                                              compact: theme.density == .compact))
-                .preferredColorScheme(theme.scheme)
         } else {
             content
         }

@@ -1,0 +1,84 @@
+{
+ "version": "1.0",
+ "createSurface": {
+  "surfaceId": "catalog_check",
+  "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+  "components": [
+   {
+    "id": "root",
+    "component": "Column",
+    "children": []
+   },
+   {
+    "id": "field_email",
+    "component": "TextField",
+    "label": "Email",
+    "value": {
+     "@path": "/form/email"
+    },
+    "placeholder": "Enter email",
+    "@checks": [
+     {
+      "condition": {
+       "@call": "email",
+       "args": {
+        "value": {
+         "@path": "/form/email"
+        }
+       }
+      },
+      "message": "Invalid email"
+     }
+    ]
+   },
+   {
+    "id": "field_age",
+    "component": "TextField",
+    "label": "Age (numeric, and, not)",
+    "value": {
+     "@path": "/form/age"
+    },
+    "placeholder": "Enter age",
+    "@checks": [
+     {
+      "condition": {
+       "@call": "and",
+       "args": {
+        "values": [
+         {
+          "@call": "numeric",
+          "args": {
+           "value": {
+            "@path": "/form/age"
+           },
+           "min": 0,
+           "max": 120
+          }
+         },
+         {
+          "@call": "not",
+          "args": {
+           "value": false
+          }
+         }
+        ]
+       }
+      },
+      "message": "Age must be 0-120"
+     }
+    ]
+   }
+  ],
+  "dataModel": {
+   "form": {
+    "name": "Ada",
+    "email": "ada@example.com",
+    "age": 30,
+    "agree": true,
+    "choice": "b",
+    "level": 3,
+    "when": "2026-06-15T10:30:00Z"
+   }
+  }
+ }
+}

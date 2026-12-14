@@ -35,7 +35,7 @@ pub struct ControlComponent {
     pub events: BTreeMap<String, Value>,
 }
 
-/// One renderer's verified component subset. Upstream registration can cover more controls.
+/// A host advertises complete versioned catalogs, not individual component names.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct RendererSupport {
     /// Whether the renderer has a checked integration in this milestone.
@@ -44,11 +44,30 @@ pub struct RendererSupport {
     pub renderer: String,
     /// Pinned package version, if available for this renderer.
     pub version: Option<String>,
-    /// Supported component names grouped by A2UI catalog ID.
-    pub catalogs: BTreeMap<String, BTreeSet<String>>,
+    /// Built-in catalog identifiers supported by this host.
+    pub catalogs: BTreeSet<String>,
 }
 
-/// Return the checked support subset and verification status by target.
+impl RendererSupport {
+    /// Derive runtime registration checks directly from the pinned catalog documents.
+    pub fn component_names(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
+        let registry = basic_registry()?;
+        self.catalogs
+            .iter()
+            .map(|id| {
+                let catalog = registry
+                    .get(id)
+                    .ok_or_else(|| format!("unknown built-in catalog {id}"))?;
+                let components = catalog.schema["components"]
+                    .as_object()
+                    .ok_or("invalid catalog components")?;
+                Ok((id.clone(), components.keys().cloned().collect()))
+            })
+            .collect()
+    }
+}
+
+/// Return the checked catalog identities and verification status by target.
 pub fn renderer_support() -> &'static BTreeMap<String, RendererSupport> {
     // The host support gate is independent of the imported schemas.
     static SUPPORT: OnceLock<BTreeMap<String, RendererSupport>> = OnceLock::new();

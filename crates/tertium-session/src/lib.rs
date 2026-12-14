@@ -8,6 +8,7 @@ mod routing;
 mod wake;
 
 pub use page::{Batch, Event, Lifecycle};
+pub use requests::{DrawerLabels, ThemeMode};
 pub use requests::{
     HostValue, Outcome, PageContext, Request, RequestError, RequestKind, RequestTag,
 };
@@ -161,6 +162,7 @@ pub struct TertiumAppSession {
     closed: bool,
     configuring: bool,
     foreground: Option<bool>,
+    initializer: Option<page::Initializer>,
     lifecycle: Option<Box<dyn Fn(Lifecycle)>>,
     scheduler: Arc<Scheduler>,
     routing: Routing,
@@ -188,11 +190,24 @@ impl TertiumAppSession {
             closed: false,
             configuring: false,
             foreground: None,
+            initializer: None,
             lifecycle,
             scheduler: Scheduler::new(wake),
             routing,
             page: Page::new(0, 0),
         })
+    }
+
+    /// Install the one-time async initializer on a newly opened session.
+    pub fn with_initializer<F, Fut>(mut self, initialize: F) -> Self
+    where
+        F: FnOnce(PageContext) -> Fut + 'static,
+        Fut: Future<Output = ()> + 'static,
+    {
+        // Initialization and saved-route selection share page zero's storage mailbox.
+        assert!(!self.closed && self.foreground.is_none() && self.initializer.is_none());
+        self.initializer = Some(Box::new(move |ctx| Box::pin(initialize(ctx))));
+        self
     }
 
     /// Identify this instance in host requests and responses.
@@ -232,6 +247,7 @@ impl TertiumAppSession {
             self.scheduler.close();
             self.page.invalidate();
             self.routing = Routing::default();
+            self.initializer = None;
             self.lifecycle = None;
         }
     }

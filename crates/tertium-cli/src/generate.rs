@@ -184,6 +184,12 @@ fn app_rust(generated: &Path, project: &Project) -> Result<(), String> {
     let patterns = project.pages.iter().map(|page| &page.route);
     let keys = project.pages.iter().map(|page| &page.route);
     // Type-check opt-in hooks in the native helper without constructing any app state.
+    let initialize = project.initialize.then(|| quote! {
+        fn check_initialize(ctx: tertium::StartupContext<crate::App>) -> impl std::future::Future<Output = ()> {
+            crate::initialize(ctx)
+        }
+        let _ = check_initialize;
+    });
     let startup = project.startup.then(|| quote! {
         fn check_startup(ctx: tertium::StartupContext<crate::App>) -> impl std::future::Future<Output = Option<tertium::Route>> {
             crate::startup(ctx)
@@ -202,6 +208,7 @@ fn app_rust(generated: &Path, project: &Project) -> Result<(), String> {
             #[doc(hidden)]
             pub fn __tertium_contracts() -> serde_json::Value {
                 let _ = crate::App::default;
+                #initialize
                 #startup
                 #lifecycle
                 // Referencing factories keeps controller code checked in metadata-only builds.
@@ -321,6 +328,19 @@ pub(super) fn registry(project: &Project, screens: &[Value]) -> Result<(), Strin
             }
         })
     }).collect::<Result<Vec<_>, String>>()?;
+    // Capture the same app instance as the route factories before lifecycle takes ownership.
+    let initialize = project.initialize.then(|| {
+        quote! {
+            let initialize_app = app.clone();
+        }
+    });
+    let install = project.initialize.then(|| {
+        quote! {
+            let session = session.with_initializer(move |ctx| {
+                crate::initialize(tertium::StartupContext::__from_page(ctx, &initialize_app))
+            });
+        }
+    });
     let saved = if project.startup {
         quote! { Some(Box::new({
             let app = app.clone();
@@ -347,7 +367,10 @@ pub(super) fn registry(project: &Project, screens: &[Value]) -> Result<(), Strin
         fn __tertium_open_compiled_session(wake: std::sync::Arc<dyn Fn()+Send+Sync>) -> Result<tertium::TertiumAppSession, tertium::SessionError> {
             let app = tertium::__private::AppState::new(crate::App::default());
             let routes = vec![#(#specs),*];
-            tertium::TertiumAppSession::open_routed(routes, #saved, #lifecycle, wake)
+            #initialize
+            let session = tertium::TertiumAppSession::open_routed(routes, #saved, #lifecycle, wake)?;
+            #install
+            Ok(session)
         }
         #[cfg(target_arch = "wasm32")]
         #[wasm_bindgen::prelude::wasm_bindgen]
@@ -479,7 +502,7 @@ fn web_entries(web: &Path, project: &Project, dev: bool) -> Result<(), String> {
         context! { theme => &theme },
     )?;
     // The app name scopes storage keys on a shared origin.
-    let support = &renderer_support()["web"].catalogs;
+    let support = &renderer_support()["web"].component_names()?;
     let theme_options: BTreeMap<_, _> = ["mode", "density"]
         .into_iter()
         .filter_map(|key| theme[key].as_str().map(|value| (key, value)))
