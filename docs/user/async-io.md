@@ -61,4 +61,4 @@ Tertium drops the page's futures when it replaces the page or closes the session
 
 ## Working example
 
-The [native integration test](../../samples/http-trial/tests/session_http.rs) shows a Tokio request waking a real Tertium session. The [standalone Web trial](../../samples/http-trial/README.md) uses JavaScript Fetch directly. It does not test the `reqwest` WASM build.
+The [Weather sample](../../samples/weather/src/nws.rs) uses this shape on both targets: native builds spawn the request on a shared Tokio runtime, and the browser build awaits fetch directly. Its [offline session tests](../../samples/weather/src/test_server.rs) answer NWS paths from a local fixture server, so real `reqwest` requests wake a real Tertium session without network access.

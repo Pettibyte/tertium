@@ -1,5 +1,0 @@
-{
-  "name": "Validation form",
-  "targets": ["web", "ios"],
-  "ios": {"bundleId": "org.tertium.validation-form"}
-}

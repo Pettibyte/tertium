@@ -1,6 +1,6 @@
 # iOS renderer checks
 
-See [iOS status](../../docs/iOS-Status.md) for test results and screenshots. The [Simulator probe and UI tests](../../samples/ios-probe/) live under `samples/ios-probe/`. The probe checks the upstream renderer with the shared validation fixtures. It does not link the Rust app.
+See [iOS status](../../docs/iOS-Status.md) for test results and screenshots. The [Simulator probe and UI tests](../../samples/ios-probe/) live under `samples/ios-probe/`. The probe sends the shared wire fixtures in `tests/session/fixtures/` to the upstream SwiftUI renderer. The Xcode project also runs the Weather UI tests against the app built by `ttm`. The probe itself does not link the Rust app.
 
 ## Run the renderer core tests
 
@@ -30,7 +30,7 @@ xcodebuild \
 
 Xcode can prompt for trust for the pinned dependencies' build plugin or macro. Review the dependency pins before granting trust. On a small VM, limit build concurrency with `-jobs 2`.
 
-Use `xcrun xcresulttool export attachments --path "$RESULT_PATH" --output-path screenshots` to extract test screenshots. The probe checks the field value and visible validation message. It does not check VoiceOver speech.
+Use `xcrun xcresulttool export attachments --path "$RESULT_PATH" --output-path screenshots` to extract test screenshots. The probe renders the fixtures in strict validation mode, so an invalid message fails the probe instead of disappearing. Neither the probe nor the Weather suite checks VoiceOver speech.
 
 ## Run the generated iOS tests
 
@@ -42,7 +42,7 @@ Boot an iPhone Simulator. Run this command from the repository root:
 bash samples/ios-probe/run-generated-tests.sh "$SIMULATOR_UDID" /tmp/tertium-ios-results
 ```
 
-The script builds an external starter, `samples/approval-list`, and `samples/portfolio`. It installs their Simulator bundles and tests them with XCUITest. It exports screenshots from `GeneratedIOS.xcresult`. The starter test submits `AB`, adds `C` without a second tap, and checks that only `/status` changes. It also tests text selection and the external `Rating` package. The approval test writes and deletes filter preferences in its demo app.
+The script builds `samples/weather`, installs its Simulator bundle, serves the NWS fixtures and icons from `fixture-server.py` on a local port, and runs the Weather XCUITest suite against that server. The suite never touches live NWS: the `TERTIUM_NWS_BASE` simulator seam redirects the app's weather source to the fixtures. It exports screenshots from `WeatherIOS.xcresult`.
 
 The host treats inactive and background scenes as non-foreground. Even a short interruption can trigger the foreground hook. A sequence fault stops the session before the next write. Restart discards unsaved edits. An earlier submission might already have succeeded.
 

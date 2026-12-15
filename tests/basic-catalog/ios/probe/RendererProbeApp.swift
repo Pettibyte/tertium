@@ -1,6 +1,6 @@
 // Disposable catalog probe: renders only the catalog_check surface fixture.
-// Copy of samples/ios-probe with the validation-form wiring removed so one
-// fixture exercises all 18 basic-catalog controls at once.
+// Copy of samples/ios-probe with sample-app wiring removed so one fixture
+// exercises all 18 basic-catalog controls at once.
 import A2UICore
 import A2UISwiftUI
 import BasicCatalogSwiftUI

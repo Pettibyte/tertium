@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "cd ../../samples/validation-form && cargo run --manifest-path ../../crates/tertium-cli/Cargo.toml --bin ttm -- dev web",
-    "build": "tsc --noEmit && cd ../../samples/validation-form && cargo run --manifest-path ../../crates/tertium-cli/Cargo.toml --bin ttm -- build web",
+    "build": "tsc --noEmit",
     "test": "npm run build && playwright test"
   },
   "dependencies": {

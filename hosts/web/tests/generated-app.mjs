@@ -68,11 +68,13 @@ try {
       await page.getByText('Enter a tax ID.').waitFor();
       await tax.fill('draft');
       await tax.focus();
-      const height = await page.locator('main').evaluate(node => node.offsetHeight);
+      // Measure the content because the full-page canvas is at least one viewport tall.
+      const content = page.locator('[data-tertium-app]');
+      const height = await content.evaluate(node => node.offsetHeight);
       await page.getByRole('button', {name: 'Personal'}).evaluate(button => button.click());
       await tax.waitFor({state:'hidden'});
-      assert.equal(await page.locator('[data-tertium-app]').evaluate(node => node === document.activeElement), true);
-      assert.ok((await page.locator('main').evaluate(node => node.offsetHeight)) < height);
+      assert.equal(await content.evaluate(node => node === document.activeElement), true);
+      assert.ok((await content.evaluate(node => node.offsetHeight)) < height);
       assert.ok(!(await page.locator('main').ariaSnapshot()).includes('Tax ID'));
       await save.click();
       await page.getByText('Personal saved.').waitFor();

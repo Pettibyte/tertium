@@ -1,4 +1,4 @@
-"""Validate the Tertium sample with local A2UI schemas only."""
+"""Validate the shared session fixtures with local A2UI schemas only."""
 
 import hashlib
 import json
@@ -53,7 +53,7 @@ def main():
         load_json(FIXTURES / "validation-update.json"),
     ])
     validator("renderer_to_agent").validate(load_json(FIXTURES / "action.json"))
-    print("A2UI checksums, Basic Catalog, and form messages passed (offline).")
+    print("A2UI checksums, Basic Catalog, and session fixtures passed (offline).")
 
 
 if __name__ == "__main__":

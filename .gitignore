@@ -5,8 +5,4 @@ __pycache__/
 /.vite/
 /hosts/web/node_modules/
 /hosts/web/test-results/
-/samples/validation-form/node_modules/
-/samples/validation-form/pkg/
-/samples/validation-form/dist/
-/samples/validation-form/.vite/
 .mac

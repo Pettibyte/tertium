@@ -23,3 +23,7 @@ Prefer strong types, disallow magic strings; prefer compiler errors to runtime e
 ## Keep it simple, stupid.
 
 Follow the KISS method: Keep it simple, stupid. Your task is to identify the minimum to meet requirements. Always follow requirements, never invent them. Look for ways to reduce complexity. 
+
+## Git
+
+Never perform mutating git commands (stage, commit) without explicit human direction.

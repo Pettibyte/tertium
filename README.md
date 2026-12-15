@@ -1,13 +1,23 @@
 # Tertium
 
-Tertium v1 will build DOM interfaces on Web and native interfaces on Android and iOS from shared A2UI screens and one Rust app. The development CLI builds and previews Web apps. It also builds iOS Simulator apps on a Mac with Xcode. Android is blocked on A2UI release 1.0.0 (currently at 1.0.0-alpha03 as of December 2026).
+Tertium is a write-once, run-everywhere UI framework. It uses [A2UI](https://www.a2ui.org) as a declarative UI markup language with Rust code-behind. Compiles to WASM on web and real native to native targets. In all cases, uses the platform's native controls, including DOM on web. Tertium is intentionally not pixel-perfect; it describes reflowable UIs that fit the platform natively. Tertium provides a compiler to automate the boilerplate, validates UI-to-codebehind, and adds two-way databinding. 
+
+## Status
+
+Pre-alpha. Tertium works! The weather sample is a legitimate application that hits a real API, uses local storage, localization, and proves the patterns. iOS and Web work great. See a [screenshot of the weather iOS app](samples/weather/seattle-ios.png) and [web app](samples/weather/ny-web.png). 
+
+### Next Steps 
+- Android blocked on A2UI 1.0.0 release (currently at 1.0.0-alpha03 as of December 2026).
+- User-facing docs (docs/user) are mostly draft (I wrote them before the framework to guide build, and they need updating). 
+- Need to publish the crate so consumers don't need to clone this repo. 
+- Theme/styling needs work (limited to light/dark, primary and secondary colors). 
 
 ## Start here
 
 1. Read [Tertium v1 design](docs/Tertium-Design.md) for scope and release criteria.
 2. Read [Getting started](docs/user/getting-started.md) and [Create your first page](docs/user/pages.md) for the proposed developer experience. The [user guides](docs/user/) describe draft CLI commands and APIs, not features you can use today.
 3. Read [The session boundary](docs/Multi-Language.md#the-boundary-a-session-contract-not-a-shared-abi) for the split between Rust and the host. Tertium v1 supports only Rust for app logic. Prototype references in that document are historical.
-4. Read the [v1 development plan](docs/Plan.md) for the build sequence and release checks. Start with the [shared validation form](docs/Plan.md#milestone-1-shared-validation-form).
+4. Read the [v1 development plan](docs/Plan.md) for the build sequence and release checks. The [Weather sample](samples/weather/README.md) is the reference application: one Rust app and shared A2UI screens on Web and iOS.
 
 ## High Level Architecture
 

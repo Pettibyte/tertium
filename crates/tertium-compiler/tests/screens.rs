@@ -254,8 +254,8 @@ fn unknown_catalog_names_the_selected_target() {
     );
 }
 
-fn portfolio_project(dir: &tempfile::TempDir) -> Project {
-    // Run the original rejection fixtures against the actual Rust declarations.
+fn controls_project(dir: &tempfile::TempDir) -> Project {
+    // Run the rejection fixtures against a project with the Tertium controls catalog registered.
     let mut project = discover(dir.path()).unwrap();
     register_catalogs(&mut project, &[tertium_controls::catalog()]).unwrap();
     project
@@ -264,7 +264,7 @@ fn portfolio_project(dir: &tempfile::TempDir) -> Project {
 #[test]
 fn checks_visibility_in_a_mixed_catalog_surface() {
     let dir = project_dir(&json!({"name":"Test", "targets":["web"]}));
-    let project = portfolio_project(&dir);
+    let project = controls_project(&dir);
     let check = |ui: &Value| check_project_screen(&project, Path::new(PATH), ui, &contract());
     let pass = |ui: &Value| check(ui).unwrap();
     let fail = |ui: &Value, needles: &[&str]| {
@@ -535,7 +535,7 @@ fn selects_catalog_by_id_and_checks_app_bindings_and_action_context() {
 #[test]
 fn checks_grid_shape_and_two_action_sources() {
     let dir = project_dir(&json!({"name":"Test", "targets":["web"]}));
-    let project = portfolio_project(&dir);
+    let project = controls_project(&dir);
     let path = Path::new(PATH);
     let mut ui = surface(json!([{
         "id":"root", "component":"DataGrid", "@catalogId":TERTIUM, "data":{"@path":"/holdings"},
@@ -591,7 +591,7 @@ fn checks_app_owned_numeric_series_and_binding_wire_shape() {
     // The framework catalog alone cannot supply the app's control.
     const APP: &str = "https://app.test/catalog.json";
     let dir = project_dir(&json!({"name":"Test", "targets":["web"]}));
-    let mut project = portfolio_project(&dir);
+    let mut project = controls_project(&dir);
     let mut ui = surface(json!([{
         "id":"root", "component":"PerformancePlot", "@catalogId":APP, "points":{"@path":"/series"}
     }]));

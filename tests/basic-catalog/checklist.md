@@ -50,6 +50,6 @@ Create `results.md` in your assigned folder. Include the revision, tool versions
 
 ## Screenshot commands
 
-Web: follow `hosts/web/tests/portfolio.mjs` and use installed Playwright from `hosts/web`. After assertions, run `await page.screenshot({ path: '.../web/screenshots/controls.png', fullPage: true })`. Check that images have loaded. Open overlays may need a viewport screenshot.
+Web: drive the fixture app with the Playwright installed from `hosts/web`. After assertions, run `await page.screenshot({ path: '.../web/screenshots/controls.png', fullPage: true })`. Check that images have loaded. Open overlays may need a viewport screenshot.
 
 iOS: read `hosts/ios/README.md`. Use `ssh macvm` from the devcontainer. On the Mac use `export PATH="$HOME/.cargo/bin:$PATH"`. Use a unique temporary directory and the already booted simulator. Find its ID with `xcrun simctl list devices booted`. While the fixture is visible, run `xcrun simctl io "$UDID" screenshot "$OUT/controls.png"`. Alternatively retain XCUITest screenshot attachments and run `xcrun xcresulttool export attachments --path "$RESULT_PATH" --output-path "$OUT/screenshots"`. Copy only evidence back with `scp`. Do not reset devices, alter trust settings, or change shared installations.
