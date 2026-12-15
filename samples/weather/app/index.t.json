@@ -1,0 +1,43 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "home",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["header", "locations", "empty", "failed", "status", "sheet"] },
+      { "id": "header", "component": "Row", "children": ["header_title", "add_button"], "justify": "spaceBetween", "align": "center" },
+      { "id": "header_title", "component": "Text", "text": { "@path": "/labels/title" } },
+      { "id": "add_button", "component": "Button", "child": "add_label", "variant": "primary", "action": { "event": { "name": "open_sheet", "context": { "label": { "@path": "/label_draft" }, "latitude": { "@path": "/latitude_draft" }, "longitude": { "@path": "/longitude_draft" } } } } },
+      { "id": "add_label", "component": "Text", "text": { "@path": "/labels/add" } },
+      { "id": "locations", "component": "List", "children": { "path": "/locations", "componentId": "location_row" } },
+      { "id": "location_row", "component": "Row", "children": ["open_button", "delete_button"], "justify": "spaceBetween", "align": "center" },
+      { "id": "open_button", "component": "Button", "child": "row_title", "action": { "event": { "name": "open_location", "context": { "id": { "@path": "id" } } } } },
+      { "id": "row_title", "component": "Text", "text": { "@path": "title" } },
+      { "id": "delete_button", "component": "Button", "child": "delete_label", "@accessibility": { "label": { "@path": "delete_label" } }, "action": { "event": { "name": "delete_location", "context": { "id": { "@path": "id" } } } } },
+      { "id": "delete_label", "component": "Text", "text": { "@path": "/labels/delete" } },
+      { "id": "empty", "component": "VisibilityContainer", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "visible": { "@path": "/show_empty" }, "child": "empty_text" },
+      { "id": "empty_text", "component": "Text", "text": { "@path": "/labels/empty" } },
+      { "id": "failed", "component": "VisibilityContainer", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "visible": { "@path": "/show_failed" }, "child": "failed_column" },
+      { "id": "failed_column", "component": "Column", "children": ["failed_text", "retry_button"] },
+      { "id": "failed_text", "component": "Text", "text": { "@path": "/labels/failed" }, "@accessibility": { "live": "polite" } },
+      { "id": "retry_button", "component": "Button", "child": "retry_label", "action": { "event": { "name": "retry_init" } } },
+      { "id": "retry_label", "component": "Text", "text": { "@path": "/labels/retry" } },
+      { "id": "status", "component": "Text", "text": { "@path": "/status" }, "@accessibility": { "live": "polite" } },
+      { "id": "sheet", "component": "Sheet", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "open": { "@path": "/sheet_open" }, "dismissible": { "@path": "/sheet_dismissible" }, "title": { "@path": "/labels/sheet_title" }, "dismiss": { "name": "dismiss_sheet", "label": { "@path": "/labels/close" } }, "child": "sheet_form" },
+      { "id": "sheet_form", "component": "Column", "children": ["label_field", "lat_field", "lat_hint", "lat_error", "lon_field", "lon_hint", "lon_error", "sheet_status", "sheet_buttons"] },
+      { "id": "label_field", "component": "TextField", "label": { "@path": "/labels/label_field" }, "value": { "@path": "/label_draft" } },
+      { "id": "lat_field", "component": "TextField", "label": { "@path": "/labels/latitude_field" }, "value": { "@path": "/latitude_draft" } },
+      { "id": "lat_hint", "component": "Text", "text": { "@path": "/labels/latitude_hint" }, "variant": "caption" },
+      { "id": "lat_error", "component": "Text", "text": { "@path": "/latitude_error" }, "@accessibility": { "live": "polite" } },
+      { "id": "lon_field", "component": "TextField", "label": { "@path": "/labels/longitude_field" }, "value": { "@path": "/longitude_draft" } },
+      { "id": "lon_hint", "component": "Text", "text": { "@path": "/labels/longitude_hint" }, "variant": "caption" },
+      { "id": "lon_error", "component": "Text", "text": { "@path": "/longitude_error" }, "@accessibility": { "live": "polite" } },
+      { "id": "sheet_status", "component": "Text", "text": { "@path": "/sheet_status" }, "@accessibility": { "live": "polite" } },
+      { "id": "sheet_buttons", "component": "Row", "children": ["cancel_button", "save_button"], "justify": "end" },
+      { "id": "cancel_button", "component": "Button", "child": "cancel_label", "action": { "event": { "name": "close_sheet" } } },
+      { "id": "cancel_label", "component": "Text", "text": { "@path": "/labels/cancel" } },
+      { "id": "save_button", "component": "Button", "child": "save_label", "variant": "primary", "action": { "event": { "name": "save_location", "context": { "label": { "@path": "/label_draft" }, "latitude": { "@path": "/latitude_draft" }, "longitude": { "@path": "/longitude_draft" } } } } },
+      { "id": "save_label", "component": "Text", "text": { "@path": "/labels/save" } }
+    ]
+  }
+}

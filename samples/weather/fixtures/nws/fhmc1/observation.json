@@ -1,0 +1,13 @@
+{
+  "properties": {
+    "stationName": "LOS ANGELES DOWNTOWN",
+    "timestamp": "2026-12-15T16:45:00+00:00",
+    "icon": null,
+    "textDescription": "",
+    "temperature": { "unitCode": "wmoUnit:degC", "value": 17.56 },
+    "relativeHumidity": { "unitCode": "wmoUnit:percent", "value": 37.858845985941 },
+    "dewpoint": { "unitCode": "wmoUnit:degC", "value": 3.02 },
+    "windDirection": { "unitCode": "wmoUnit:degree_(angle)", "value": 147.6 },
+    "windSpeed": { "unitCode": "wmoUnit:km_h-1", "value": 3.024 }
+  }
+}

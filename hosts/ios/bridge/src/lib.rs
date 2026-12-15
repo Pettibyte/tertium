@@ -118,7 +118,9 @@ mod tests {
     use tertium_session::{AccessDecision, RouteSpec};
 
     static NOTIFIED: AtomicU64 = AtomicU64::new(0);
-    const FORM: &str = include_str!("../../../../samples/validation-form/app/index.t.json");
+    // A minimal checked screen: the bridge test needs the codec, not the
+    // renderer fixture, and the session rejects createSurface.dataModel.
+    const FORM: &str = r#"{"version":"1.0","createSurface":{"surfaceId":"shared_form","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json","components":[{"id":"root","component":"Text","text":"shared form"}]}}"#;
 
     extern "C" fn notify(id: u64) {
         // Only the ID may cross the worker boundary.
@@ -137,7 +139,7 @@ mod tests {
         }
         let route = RouteSpec {
             pattern: "/",
-            surface_id: "validation_form",
+            surface_id: "shared_form",
             surface_json: FORM,
             sign_in: false,
             access: Box::new(|_| Ok(AccessDecision::Allow)),
@@ -175,7 +177,7 @@ mod tests {
         assert!(!handle.is_null());
         assert_eq!(id, 7);
         let steps: Vec<Value> = serde_json::from_str(include_str!(
-            "../../../../tests/session/validation-form.json"
+            "../../../../tests/session/form-cases.json"
         ))
         .unwrap();
         for mut step in steps {

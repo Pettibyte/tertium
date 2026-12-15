@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "createSurface": {
-    "surfaceId": "validation_form",
+    "surfaceId": "shared_form",
     "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
     "components": [
       { "id": "root", "component": "Column", "children": ["reference", "submit", "status"] },

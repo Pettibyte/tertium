@@ -1,0 +1,8 @@
+{
+ "type": "Feature",
+ "properties": {
+  "forecast": "https://api.weather.gov/fixture/night/forecast",
+  "observationStations": "https://api.weather.gov/fixture/night/stations",
+  "timeZone": "America/Los_Angeles"
+ }
+}

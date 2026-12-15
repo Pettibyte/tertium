@@ -10,7 +10,7 @@ from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "vendor/a2ui"
-SAMPLE = ROOT / "samples/validation-form"
+FIXTURES = ROOT / "tests/session/fixtures"
 
 
 def load_json(path):
@@ -45,14 +45,14 @@ def main():
         )
 
     validator("catalog_definition").validate(catalog)
-    surface = load_json(SAMPLE / "fixtures/surface.json")
+    surface = load_json(FIXTURES / "surface.json")
     if surface["createSurface"]["catalogId"] != catalog["catalogId"]:
         raise SystemExit("The sample must select the pinned Basic Catalog.")
     validator("agent_to_renderer_list").validate([
         surface,
-        load_json(SAMPLE / "fixtures/validation-update.json"),
+        load_json(FIXTURES / "validation-update.json"),
     ])
-    validator("renderer_to_agent").validate(load_json(SAMPLE / "fixtures/action.json"))
+    validator("renderer_to_agent").validate(load_json(FIXTURES / "action.json"))
     print("A2UI checksums, Basic Catalog, and form messages passed (offline).")
 
 

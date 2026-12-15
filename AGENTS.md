@@ -8,6 +8,10 @@ A write-once, run-anywhere UI framework, using A2UI renderers on a broad array o
 
 ## Code Style
 
+### Reflowable Text 
+
+Write reflowable Markdown, text, and HTML: one physical line per paragraph, list item, or table row; never hard-wrap prose at a column width.
+
 ### Comments
 
 Add comments that orient a reader: a module doc that names the file's responsibility and its boundary, a doc comment for each public item's contract, a whole-line note for any invariant a later edit could break, and useful signposts in the logic itself even if it restates the code. Minimum one comment per method.

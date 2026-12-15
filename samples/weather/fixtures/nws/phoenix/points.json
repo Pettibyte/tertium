@@ -1,0 +1,8 @@
+{
+ "type": "Feature",
+ "properties": {
+  "forecast": "https://api.weather.gov/fixture/phoenix/forecast",
+  "observationStations": "https://api.weather.gov/fixture/phoenix/stations",
+  "timeZone": "America/Phoenix"
+ }
+}

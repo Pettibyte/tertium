@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "settings",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["language_picker", "apply_language", "dark_button", "theme_status", "clear_cache_button", "cache_status", "divider", "about_heading", "about_body", "credit_button"] },
+      { "id": "language_picker", "component": "ChoicePicker", "label": { "@path": "/labels/language" }, "variant": "mutuallyExclusive", "options": [ { "label": "English", "value": "en" }, { "label": "Español", "value": "es" } ], "value": { "@path": "/language" } },
+      { "id": "apply_language", "component": "Button", "child": "apply_label", "action": { "event": { "name": "apply_language", "context": { "language": { "@path": "/language" } } } } },
+      { "id": "apply_label", "component": "Text", "text": { "@path": "/labels/apply" } },
+      { "id": "dark_button", "component": "Button", "child": "dark_label", "action": { "event": { "name": "toggle_theme" } } },
+      { "id": "dark_label", "component": "Text", "text": { "@path": "/dark_label" } },
+      { "id": "theme_status", "component": "Text", "text": { "@path": "/theme_status" }, "@accessibility": { "live": "polite" } },
+      { "id": "clear_cache_button", "component": "Button", "child": "clear_cache_label", "action": { "event": { "name": "clear_cache" } } },
+      { "id": "clear_cache_label", "component": "Text", "text": { "@path": "/labels/cache_clear" } },
+      { "id": "cache_status", "component": "Text", "text": { "@path": "/cache_status" }, "@accessibility": { "live": "polite" } },
+      { "id": "divider", "component": "Divider" },
+      { "id": "about_heading", "component": "Text", "text": { "@path": "/labels/about" } },
+      { "id": "about_body", "component": "Text", "text": { "@path": "/labels/about_body" } },
+      { "id": "credit_button", "component": "Button", "child": "credit_label", "variant": "borderless", "action": { "functionCall": { "@call": "openUrl", "args": { "url": "https://www.weather.gov/documentation/services-web-api" } } } },
+      { "id": "credit_label", "component": "Text", "text": { "@path": "/labels/credit" } }
+    ]
+  }
+}

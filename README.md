@@ -34,22 +34,128 @@ A2UI provides validation, accessibility, and a standard control library.
 ```
 
 
-## Try the development CLI
+## Hello World Example
 
-In the [devcontainer](.devcontainer/README.md), install the CLI from the Tertium checkout. Then create the app in a separate directory:
+From the Tertium checkout, install the development CLI and create a counter app outside the repository. Use the [devcontainer](.devcontainer/README.md) for Web development or a Mac with Xcode for iOS. The generated project references your local checkout.
 
 ```sh
 cargo install --locked --path crates/tertium-cli
 mkdir -p /tmp/tertium-apps
 cd /tmp/tertium-apps
-ttm new my-app
-cd my-app
+ttm new hello-world
+cd hello-world
+```
+
+### Define the screen
+
+Replace `app/index.t.json` with this screen. The label reads `/count` from the page model. `formatNumber` converts the number to text. The button sends the `increment` event to Rust.
+
+```json
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "counter",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "components": [
+      { "id": "root", "component": "Column", "children": ["value", "add"] },
+      {
+        "id": "value",
+        "component": "Text",
+        "text": { "@call": "formatNumber", "args": { "value": { "@path": "/count" }, "decimals": 0 } },
+        "@accessibility": { "live": "polite" }
+      },
+      {
+        "id": "add",
+        "component": "Button",
+        "variant": "primary",
+        "child": "add_label",
+        "action": { "event": { "name": "increment" } }
+      },
+      { "id": "add_label", "component": "Text", "text": "Add one" }
+    ]
+  }
+}
+```
+
+### Handle the button press
+
+Replace `app/index.t.rs` with this controller. `Default` starts the count at zero. Each press calls `increment`, and `ctx.update` sends the changed value to the screen.
+
+```rust
+//! Counter page: show how one action updates a bound label.
+use tertium::{ActionContext, PageAccess, PageModel};
+
+#[derive(Clone, Default, PartialEq, PageModel, tertium::serde::Serialize)]
+#[serde(crate = "tertium::serde")]
+struct Model {
+    count: u32,
+}
+
+impl Model {
+    /// Add one without wrapping back to zero at the upper limit.
+    fn add_one(&mut self) {
+        self.count = self.count.saturating_add(1);
+    }
+}
+
+struct Counter;
+
+#[tertium::page(access = PageAccess::Public, model = Model)]
+impl Counter {
+    /// Handle the button's `increment` event.
+    fn increment(ctx: ActionContext<Model>) {
+        ctx.update(Model::add_one);
+    }
+}
+```
+
+### Choose the targets and button color
+
+Replace `tertium.json` with this configuration. Change `primary` to set the button background and `onPrimary` to set its text color. This example uses the light [theme](docs/user/themes.md) on both platforms.
+
+```json
+{
+  "name": "hello-world",
+  "targets": ["web", "ios"],
+  "ios": { "bundleId": "org.example.helloworld" },
+  "theme": {
+    "mode": "light",
+    "light": { "primary": "#2455A4", "onPrimary": "#FFFFFF" }
+  }
+}
+```
+
+### Check, build, and view on the Web
+
+From `hello-world/`, run:
+
+```sh
 ttm check
 ttm build web
 ttm dev web
 ```
 
-The app references the local checkout. `build web` writes static files to `dist/web/`. `dev web` serves the app on port `3000`. A valid label edit refreshes preview without rebuilding WASM. Keep generated files under `.tertium/` out of source control.
+Open the local URL that `ttm` prints. Select **Add one** twice. The label should change from `0` to `1`, then to `2`. Press `Ctrl+C` to stop the server. The static build is in `dist/web/`.
+
+### Build and view in iOS Simulator
+
+On a Mac with Xcode and an installed iOS Simulator runtime, open the project directory. Install the Rust simulator target for your Mac. On Intel Macs, substitute `x86_64-apple-ios` for `aarch64-apple-ios-sim`.
+
+```sh
+rustup target add aarch64-apple-ios-sim
+ttm check
+ttm build ios
+open -a Simulator
+```
+
+In Simulator, start one iPhone and wait for its Home Screen. Install and launch the app from the same terminal:
+
+```sh
+xcrun simctl install booted dist/ios/TertiumApp.app
+xcrun simctl launch booted org.example.helloworld
+```
+
+Tap **Add one** to verify the same counter on iOS. To test the counter without a simulator, see [Testing](docs/user/testing.md).
 
 ## Control Library
 

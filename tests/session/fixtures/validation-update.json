@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "updateDataModel": {
-    "surfaceId": "validation_form",
+    "surfaceId": "shared_form",
     "path": "/status",
     "value": "Enter at least three characters."
   }

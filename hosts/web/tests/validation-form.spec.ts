@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 const formPath = new URL('../../../samples/validation-form/', import.meta.url);
 
 test('the generated WASM binding follows the shared session fixtures', async ({ page }) => {
-  const fixtures = new URL('../../../tests/session/validation-form.json', import.meta.url);
+  const fixtures = new URL('../../../tests/session/form-cases.json', import.meta.url);
   const steps = JSON.parse(await readFile(fixtures, 'utf8'));
   const form = JSON.parse(await readFile(new URL('app/index.t.json', formPath), 'utf8'));
   steps[0].batch.messages.unshift(form);

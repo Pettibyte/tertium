@@ -1,0 +1,8 @@
+{
+ "type": "Feature",
+ "properties": {
+  "forecast": "https://api.weather.gov/fixture/seattle/forecast",
+  "observationStations": "https://api.weather.gov/fixture/seattle/stations",
+  "timeZone": "America/Los_Angeles"
+ }
+}

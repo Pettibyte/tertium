@@ -1,0 +1,8 @@
+{
+ "type": "Feature",
+ "properties": {
+  "forecast": "https://api.weather.gov/fixture/unsaved/forecast",
+  "observationStations": "https://api.weather.gov/fixture/unsaved/stations",
+  "timeZone": "America/Los_Angeles"
+ }
+}

@@ -7,17 +7,17 @@ import OrderedJSON
 import Testing
 
 @MainActor
-struct ValidationFormTests {
+struct WireFixtureTests {
     // Read the original fixtures from the repository rather than copying them into the package.
-    private static let sample = URL(fileURLWithPath: #filePath)
+    private static let session = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("samples/validation-form", isDirectory: true)
+        .appendingPathComponent("tests/session", isDirectory: true)
 
     @Test func exactFixturesDecode() throws {
         // Decode the repository bytes with the candidate's public wire parser.
-        let form = try MessageParser().decode(jsonData: fixture("fixtures/surface.json"))
-        let update = try MessageParser().decode(jsonData: fixture("fixtures/validation-update.json"))
+        let form = try MessageParser().decode(jsonData: fixture("surface.json"))
+        let update = try MessageParser().decode(jsonData: fixture("validation-update.json"))
         guard case .createSurface(let startup) = form, case .updateDataModel(let patch) = update else {
             Issue.record("Expected a startup surface followed by a model update")
             return
@@ -34,13 +34,13 @@ struct ValidationFormTests {
         let (messages, outbound) = AsyncStream<RendererToAgentMessage>.makeStream()
         processor.outboundListener = { outbound.yield($0) }
         let expectedMessage = try JSONDecoder().decode(
-            RendererToAgentMessage.self, from: fixture("fixtures/action.json"))
+            RendererToAgentMessage.self, from: fixture("action.json"))
         guard case .action(let expected) = expectedMessage else {
             Issue.record("Expected a renderer action fixture")
             return
         }
 
-        try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: fixture("fixtures/surface.json")))
+        try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: fixture("surface.json")))
         let surface = try #require(processor.surfaceGroupModel[expected.surfaceID])
         let root = try #require(surface.nodeResolver.resolveTree())
         let children = root.children(for: "children")
@@ -68,7 +68,7 @@ struct ValidationFormTests {
         #expect(actual.context == expected.context)
 
         // Apply the original patch on the same surface. The model keeps the renderer-owned draft.
-        let patch = try fixture("fixtures/validation-update.json")
+        let patch = try fixture("validation-update.json")
         try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: patch))
         #expect(processor.surfaceGroupModel[expected.surfaceID] === surface)
         #expect(surface.dataModel.get("/reference")?.stringValue == "AB")
@@ -82,7 +82,7 @@ struct ValidationFormTests {
     @Test func sharedSessionKeepsTheSameFieldAndDraft() throws {
         // The shared fixture omits the checked document. Insert it only at the first mount.
         struct Step: Decodable { let batch: SessionBatch?; let rejected: Bool? }
-        let steps = try JSONDecoder().decode([Step].self, from: fixture("../../tests/session/validation-form.json"))
+        let steps = try JSONDecoder().decode([Step].self, from: sessionFile("form-cases.json"))
         let processor = MessageProcessor(catalogs: BasicCatalog.allCatalogs, validationConfig: .strict)
         var order = SessionOrder(id: 7)
         var mounts = 0
@@ -93,9 +93,9 @@ struct ValidationFormTests {
             try order.accept(batch, back: false)
             if batch.mount != nil {
                 mounts += 1
-                try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: fixture("app/index.t.json")))
+                try processor.processMessages(JSONDecoder().decode(JSONValue.self, from: fixture("surface.json")))
             }
-            let surface = try #require(processor.surfaceGroupModel["validation_form"])
+            let surface = try #require(processor.surfaceGroupModel["shared_form"])
             for message in batch.messages {
                 if batch.mount == nil {
                     let draft: JSONValue = statuses.isEmpty ? .string("AB") : .string("ABC")
@@ -119,7 +119,7 @@ struct ValidationFormTests {
     @Test func sharedFaultsStopBeforeEffects() throws {
         // Simulate failed history with a Back operation on an empty native stack.
         struct Fault: Decodable { let name: String; let batches: [SessionBatch]; let expectedWrites: Int }
-        let faults = try JSONDecoder().decode([Fault].self, from: fixture("../../tests/session/faults.json"))
+        let faults = try JSONDecoder().decode([Fault].self, from: sessionFile("faults.json"))
         for fault in faults {
             var order = SessionOrder(id: 7)
             var writes = 0
@@ -136,7 +136,12 @@ struct ValidationFormTests {
     }
 
     private func fixture(_ path: String) throws -> Data {
-        // The tests work from any working directory in a complete checkout.
-        try Data(contentsOf: Self.sample.appendingPathComponent(path))
+        // Renderer messages live separately from the session event sequences.
+        try sessionFile("fixtures/\(path)")
+    }
+
+    private func sessionFile(_ path: String) throws -> Data {
+        // Resolve paths from the test source, not the runner's working directory.
+        try Data(contentsOf: Self.session.appendingPathComponent(path))
     }
 }

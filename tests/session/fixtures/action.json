@@ -2,7 +2,7 @@
   "version": "1.0",
   "action": {
     "name": "check_reference",
-    "surfaceId": "validation_form",
+    "surfaceId": "shared_form",
     "sourceComponentId": "submit",
     "timestamp": "2026-01-01T00:00:00Z",
     "context": { "reference": "AB" }

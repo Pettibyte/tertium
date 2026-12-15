@@ -1,0 +1,8 @@
+{
+ "type": "Feature",
+ "properties": {
+  "forecast": "https://api.weather.gov/fixture/miami/forecast",
+  "observationStations": "https://api.weather.gov/fixture/miami/stations",
+  "timeZone": "America/New_York"
+ }
+}

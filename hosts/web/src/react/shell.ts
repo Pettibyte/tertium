@@ -46,7 +46,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
   if (options.drawer?.length) {
     const trigger = document.createElement('button');
     trigger.type = 'button';
-    trigger.textContent = 'Open navigation';
+    trigger.className = 'tertium-drawer-toggle';
+    trigger.setAttribute('aria-label', 'Open navigation');
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'false');
 
@@ -55,7 +56,9 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
     drawer.className = 'tertium-drawer';
     const dismiss = document.createElement('button');
     dismiss.type = 'button';
-    dismiss.textContent = 'Close navigation';
+    // The modal makes the trigger inert. Its close button occupies the same spot.
+    dismiss.className = trigger.className;
+    dismiss.setAttribute('aria-label', 'Close navigation');
     dismiss.autofocus = true;
     const nav = document.createElement('nav');
     nav.setAttribute('aria-label', 'Pages');
@@ -71,8 +74,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
     }
     // Update nodes in place so a language change does not discard focus.
     updateLabels = labels => {
-      trigger.textContent = labels.open;
-      dismiss.textContent = labels.close;
+      trigger.setAttribute('aria-label', labels.open);
+      dismiss.setAttribute('aria-label', labels.close);
       drawer.setAttribute('aria-label', labels.navigation);
       nav.setAttribute('aria-label', labels.navigation);
       links.forEach(([link, route], index) => {
@@ -95,6 +98,10 @@ export function mountShell(container: HTMLElement, options: ShellOptions, naviga
       trigger.focus();
     };
     dismiss.onclick = dismissDrawer;
+    drawer.onclick = event => {
+      // Backdrop clicks target the dialog, as do clicks in its empty padding.
+      if (event.target === drawer && event.clientX >= drawer.getBoundingClientRect().right) dismissDrawer();
+    };
     drawer.oncancel = event => {
       event.preventDefault();
       dismissDrawer();

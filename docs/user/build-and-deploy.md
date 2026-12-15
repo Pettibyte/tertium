@@ -2,7 +2,7 @@
 
 Use one Tertium project to build a Web app, an Android app, and an iOS app. If your project has HTTP endpoints, build the server separately.
 
-> See the [README](../../README.md#try-the-development-cli) for current `ttm` commands. Native builds and the server build in this guide are planned.
+> See the [README](../../README.md#hello-world-example) for current Web and iOS Simulator commands. The signed native release and server commands in this guide are planned.
 
 ## Check and preview your app
 
@@ -65,6 +65,26 @@ iOS archive: dist/ios/my-app.xcarchive
 ```
 
 If you develop on Linux, run the same iOS command on your Mac or macOS CI runner. Check out the same commit there and copy back the archive. Tertium does not provide a remote build service. Use your normal store tooling to upload the Android App Bundle or distribute the iOS archive.
+
+## Reduce the WebAssembly download
+
+`ttm build web` already uses Cargo's release profile for Rust. The CLI does not yet accept `ttm build web --release`. You can tune Cargo for one Web build without changing your native builds or project files.
+
+First, run `ttm build web` and record the size and gzip size of the `.wasm` file. Then run this command from the same app directory in a POSIX shell:
+
+```sh
+CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
+CARGO_PROFILE_RELEASE_LTO=fat \
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+CARGO_PROFILE_RELEASE_STRIP=symbols \
+ttm build web
+```
+
+`z` favors smaller code over execution speed. `fat` enables link-time optimization across crates. A single code generation unit lets Rust optimize more code together but reduces compilation parallelism. Stripping symbols removes most function names and makes stack traces harder to read.
+
+Compare the `.wasm` sizes in both build reports. Test startup and common actions in a browser before you adopt these settings. Builds can take longer, and smaller files do not always compress better. To restore your usual settings, run `ttm build web` without the overrides.
+
+These settings affect Rust compilation, not the JavaScript renderer. The current CLI disables the separate `wasm-opt` pass. Cargo profile settings cannot enable it.
 
 ## Deploy the Web app
 

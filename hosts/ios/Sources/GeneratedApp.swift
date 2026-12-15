@@ -37,10 +37,14 @@ struct TertiumApp: App {
                 }
                 .toolbar {
                     if host.canGoBack {
-                        Button { host.back() } label: { Label(host.labels?.back ?? "Back", systemImage: "chevron.backward") }
+                        ToolbarItem(placement: .automatic) {
+                            Button { host.back() } label: { Label(host.labels?.back ?? "Back", systemImage: "chevron.backward") }
+                        }
                     }
                     if !host.drawer.isEmpty && !host.failed {
-                        Button { showMenu = true } label: { Label(host.labels?.open ?? "Menu", systemImage: "line.3.horizontal") }
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { showMenu = true } label: { Label(host.labels?.open ?? "Menu", systemImage: "line.3.horizontal") }
+                        }
                     }
                 }
                 .sheet(isPresented: $showMenu) {

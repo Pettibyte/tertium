@@ -1,0 +1,8 @@
+{
+ "type": "Feature",
+ "properties": {
+  "forecast": "https://api.weather.gov/fixture/denver/forecast",
+  "observationStations": "https://api.weather.gov/fixture/denver/stations",
+  "timeZone": "America/Denver"
+ }
+}

@@ -111,9 +111,20 @@ try {
       assert.ok(await show.evaluate(button => button.matches(':focus')));
 
       // Replacing the translations restores the manifest label for missing entries.
-      await page.getByRole('button', {name: 'Open menu'}).click();
+      const menu = page.getByRole('button', {name: 'Open menu'});
+      const close = page.getByRole('button', {name: 'Close menu'});
+      const triggerBox = await menu.boundingBox();
+      await menu.click();
       await page.getByRole('link', {name: 'Home'}).waitFor();
-      await page.getByRole('button', {name: 'Close menu'}).click();
+      assert.deepEqual(await close.boundingBox(), triggerBox);
+      await close.click();
+      assert.ok(await menu.evaluate(button => button.matches(':focus')));
+
+      // Tapping outside the left panel closes it without navigating.
+      await menu.click();
+      await page.mouse.click(380, 200);
+      await close.waitFor({state: 'hidden'});
+      assert.equal(await menu.getAttribute('aria-expanded'), 'false');
 
       // While locked, Escape cannot close the sheet. A controller update still can.
       await show.click();

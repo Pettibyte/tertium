@@ -1,0 +1,11 @@
+{
+  "name": "weather",
+  "targets": ["web", "ios"],
+  "ios": { "bundleId": "org.tertium.weather" },
+  "initialize": true,
+  "drawer": [
+    { "route": "/", "label": "Home" },
+    { "route": "/settings", "label": "Settings" }
+  ],
+  "links": { "origin": "https://weather.example.com" }
+}

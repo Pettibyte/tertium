@@ -73,7 +73,7 @@ private final class RendererProbe: ObservableObject {
     }
 
     private func read(_ name: String) throws -> Data {
-        // Xcode copies the files directly from samples/validation-form.
+        // Xcode copies the files directly from tests/session/fixtures.
         guard let url = Bundle.main.url(forResource: name, withExtension: "json") else {
             throw ProbeError.missingFixture(name)
         }

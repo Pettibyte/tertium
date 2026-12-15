@@ -20,7 +20,8 @@ final class NativeSession {
         Self.lastRegistration += 1
         registration = Self.lastRegistration
         var sessionID: UInt32 = 0
-        guard let pointer = tertium_ios_open(registration, { NativeSession.postWake($0) }, &sessionID) else {
+        // Without @Sendable the C callback inherits MainActor and traps before a worker can post its wake.
+        guard let pointer = tertium_ios_open(registration, { @Sendable in NativeSession.postWake($0) }, &sessionID) else {
             throw Failure.open
         }
         guard sessionID != 0 else {

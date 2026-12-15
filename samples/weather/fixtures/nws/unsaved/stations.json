@@ -1,0 +1,15 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "properties": {
+    "stationIdentifier": "KLAS"
+   }
+  },
+  {
+   "properties": {
+    "stationIdentifier": "KVGT"
+   }
+  }
+ ]
+}

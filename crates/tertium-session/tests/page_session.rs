@@ -39,11 +39,12 @@ struct Check {
 }
 
 #[test]
-fn shared_validation_form_wire_contract() {
-    // Emulate the generated adapter without depending on the sample crate.
-    const DOCUMENT: &str = include_str!("../../../samples/validation-form/app/index.t.json");
+fn shared_form_wire_contract() {
+    // Emulate the generated adapter with a minimal checked screen. The session
+    // rejects createSurface.dataModel, so the renderer fixture cannot stand in.
+    const DOCUMENT: &str = r#"{"version":"1.0","createSurface":{"surfaceId":"shared_form","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json","components":[{"id":"root","component":"Text","text":"shared form"}]}}"#;
     let mut spec = route("/", |_| Ok(()));
-    spec.surface_id = "validation_form";
+    spec.surface_id = "shared_form";
     spec.surface_json = DOCUMENT;
     spec.configure = Box::new(|s, _| {
         let status = Rc::new(Cell::new(None));
@@ -72,7 +73,7 @@ fn shared_validation_form_wire_contract() {
     let mut s = open(spec);
     s.set_session_id(7).unwrap();
     let cases: Vec<Value> =
-        serde_json::from_str(include_str!("../../../tests/session/validation-form.json")).unwrap();
+        serde_json::from_str(include_str!("../../../tests/session/form-cases.json")).unwrap();
     for case in cases {
         let result = s.dispatch_json(&case["event"].to_string());
         if case["rejected"] == true {

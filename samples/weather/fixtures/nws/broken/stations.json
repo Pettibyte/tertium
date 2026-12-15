@@ -1,0 +1,15 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "properties": {
+    "stationIdentifier": "KORD"
+   }
+  },
+  {
+   "properties": {
+    "stationIdentifier": "KMDW"
+   }
+  }
+ ]
+}

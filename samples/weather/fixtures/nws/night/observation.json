@@ -1,0 +1,12 @@
+{
+ "type": "Feature",
+ "properties": {
+  "timestamp": "2026-12-14T16:00:00+00:00",
+  "textDescription": "Partly cloudy",
+  "icon": "https://api.weather.gov/icons/fixture/night-obs.png",
+  "temperature": {
+   "unitCode": "wmoUnit:degC",
+   "value": 22
+  }
+ }
+}
