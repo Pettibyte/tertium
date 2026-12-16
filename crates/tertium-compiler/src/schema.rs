@@ -7,10 +7,10 @@ use std::{collections::BTreeMap, sync::OnceLock};
 use url::Url;
 
 const MESSAGE: &str =
-    include_str!("../../../vendor/a2ui/specification/v1_0/json/agent_to_renderer.json");
-const COMMON: &str = include_str!("../../../vendor/a2ui/specification/v1_0/json/common_types.json");
+    include_str!("../a2ui/specification/v1_0/json/agent_to_renderer.json");
+const COMMON: &str = include_str!("../a2ui/specification/v1_0/json/common_types.json");
 const CATALOG_DEFINITION: &str =
-    include_str!("../../../vendor/a2ui/specification/v1_0/json/catalog_definition.json");
+    include_str!("../a2ui/specification/v1_0/json/catalog_definition.json");
 
 const MESSAGE_URI: &str = "https://a2ui.org/specification/v1_0/agent_to_renderer.json";
 pub(super) const COMMON_URI: &str = "https://a2ui.org/specification/v1_0/common_types.json";

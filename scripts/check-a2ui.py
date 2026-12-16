@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[1]
-VENDOR = ROOT / "vendor/a2ui"
+VENDOR = ROOT / "crates/tertium-compiler/a2ui"
 FIXTURES = ROOT / "tests/session/fixtures"
 
 

@@ -35,7 +35,7 @@ fn generated_host_fixture_covers_the_pinned_catalog() {
         }
     }
     let catalog: Value = serde_json::from_str(include_str!(
-        "../../../vendor/a2ui/catalogs/basic/v1/catalog.json"
+        "../a2ui/catalogs/basic/v1/catalog.json"
     ))
     .unwrap();
     for (key, section) in [("component", "components"), ("@call", "functions")] {

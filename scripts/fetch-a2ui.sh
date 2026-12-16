@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-vendor=$(cd "$(dirname "${BASH_SOURCE[0]}")/../vendor/a2ui" && pwd)
+vendor=$(cd "$(dirname "${BASH_SOURCE[0]}")/../crates/tertium-compiler/a2ui" && pwd)
 commit=$(<"$vendor/COMMIT")
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full A2UI commit SHA.' >&2; exit 1; }
 source="https://raw.githubusercontent.com/a2ui-project/a2ui/$commit"

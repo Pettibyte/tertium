@@ -1,2 +1,2 @@
 # Preserve upstream bytes for checksum verification on every checkout.
-/vendor/a2ui/** -text
+/crates/tertium-compiler/a2ui/** -text

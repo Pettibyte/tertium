@@ -87,7 +87,7 @@ pub(super) struct Catalog {
 
 /// Start the registry with the pinned Basic catalog and no custom controls.
 pub(super) fn basic_registry() -> Result<BTreeMap<String, Catalog>, String> {
-    let basic = include_str!("../../../vendor/a2ui/catalogs/basic/v1/catalog.json");
+    let basic = include_str!("../a2ui/catalogs/basic/v1/catalog.json");
     let schema = serde_json::from_str(basic).map_err(|e| e.to_string())?;
     Ok(BTreeMap::from([(
         schema::BASIC_URI.into(),

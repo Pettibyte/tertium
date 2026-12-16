@@ -38,3 +38,29 @@ ssh -o BatchMode=yes macvm 'sw_vers; hostname'
 
 The guest reports `macOS 26.7.3` on `builds-iMac.local`.
 
+## Update the pinned A2UI schemas
+
+The compiler embeds the A2UI schemas and the Basic Catalog at build time. The files live in `crates/tertium-compiler/a2ui/`. `COMMIT` records the pinned upstream commit. `SHA256SUMS` records the hash and path of each file. `.gitattributes` preserves the upstream bytes, so do not edit or reformat these files.
+
+To check the current pin, run:
+
+```sh
+python3 scripts/check-a2ui.py
+```
+
+The checker validates the checksums, the Basic Catalog, and the session fixtures. It works offline. Python needs the `jsonschema` package. If the local files match the recorded hashes, you can restore them with:
+
+```sh
+bash scripts/fetch-a2ui.sh
+```
+
+The fetch command downloads the files at the recorded commit. It replaces the local copies only after all hashes match.
+
+To refresh the pin to a new upstream commit:
+
+1. Write the new full commit SHA to `crates/tertium-compiler/a2ui/COMMIT`.
+2. Download each file at that commit from `https://raw.githubusercontent.com/a2ui-project/a2ui/<commit>/<path>`. The paths are listed in `SHA256SUMS`.
+3. Regenerate `SHA256SUMS` with `sha256sum`.
+4. Update the source link in `crates/tertium-compiler/a2ui/README.md`.
+5. Run `python3 scripts/check-a2ui.py` and `cargo test -p tertium-compiler`.
+
