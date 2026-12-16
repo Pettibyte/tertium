@@ -802,7 +802,6 @@ version = "0.1.0"
 dependencies = [
  "heck",
  "jsonschema",
- "rating-controls",
  "serde",
  "serde_json",
  "tempfile",

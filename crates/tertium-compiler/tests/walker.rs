@@ -91,9 +91,23 @@ fn example(name: &str) -> (Value, Value) {
 #[test]
 fn generated_rust_packages_keep_metadata_private_and_require_target_entries() {
     // Test two independent exports together, including renderer path resolution.
-    let (_dir, mut project) = fixture();
+    let (dir, mut project) = fixture();
     project.targets.push("ios".into());
-    let mut packages = [tertium_controls::catalog(), rating_controls::catalog()];
+    // The second export is synthetic: rating-controls is a private demo crate,
+    // so the test builds its own catalog with the same two-target shape.
+    fs::write(dir.path().join("rating.ios.tsx"), "").unwrap();
+    let mut rating = package(dir.path(), "Rating");
+    rating["components"]["Rating"]["implementations"] =
+        json!({"ios": "rating.ios.tsx", "web": "renderer.tsx"});
+    rating["components"]["Rating"]["bindings"] = json!({"value": "number"});
+    rating["components"]["Rating"]["events"] = json!({"actions": {"value": "number"}});
+    // Mirror the demo's Rating surface: a numeric value binding and named actions.
+    rating["catalog"]["components"]["Rating"]["properties"] = json!({
+        "component": {"const": "Rating"},
+        "value": {"$ref": "common_types.json#/$defs/DataBinding"},
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/NamedAction"}}
+    });
+    let mut packages = [tertium_controls::catalog(), rating];
     register_catalogs(&mut project, &packages).unwrap();
     for (package, export) in project.controls.iter().zip(&packages) {
         let wire: Value =
