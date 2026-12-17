@@ -4,13 +4,13 @@ Tertium is a write-once, run-everywhere UI framework. It uses [A2UI](https://www
 
 ## Status
 
-Pre-alpha. Tertium works! The weather sample is a legitimate application that hits a real API, uses local storage, localization, and proves the patterns. iOS, Web, and macOS work great. See screenshots of the weather [iOS app](docs/screenshots/seattle-ios.png), [web app](docs/screenshots/ny-web.png), and [macOS app](docs/screenshots/chicago-macos.png). The [macOS status log](specs/macos-status.md) records the evidence and the remaining open console checks. 
+Pre-alpha. Tertium works! The weather sample is a legitimate application that hits a real API, uses local storage, localization, and proves the patterns. iOS, Web, and macOS work great. See screenshots of the weather [iOS app](docs/screenshots/seattle-ios.png), [web app](docs/screenshots/ny-web.png), and [macOS app](docs/screenshots/chicago-macos.png). 
 
 ### Next Steps 
 - Android blocked on A2UI 1.0.0 release (currently at 1.0.0-alpha03 as of December 2026).
 - Need to publish the crate so consumers don't need to clone this repo. 
 - Theme/styling needs work (limited to light/dark, primary and secondary colors). 
-- Extract the (Windows WinUI 3 A2UI renderer from OpenClaw)[https://github.com/openclaw/openclaw-windows-node/tree/main/src/OpenClaw.Tray.WinUI/A2UI] and upgrade it to 1.0.
+- Extract the [Windows WinUI 3 A2UI renderer from OpenClaw](https://github.com/openclaw/openclaw-windows-node/tree/main/src/OpenClaw.Tray.WinUI/A2UI) and upgrade it to support A2UI 1.0.
 
 ## Start here
 
