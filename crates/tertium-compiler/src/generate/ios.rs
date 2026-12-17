@@ -1,4 +1,7 @@
 //! Generate a Simulator app from the same checked registry as the Web host.
+//!
+//! The control and link helpers here are shared with the macOS generator;
+//! only the build steps below are platform-specific.
 
 use super::{CHECKOUT, command, write};
 use serde_json::{Value, json};
@@ -15,7 +18,7 @@ pub(crate) fn build(root: &Path, project: &Project) -> Result<(), String> {
         return Err("the iOS build needs an index page at /".into());
     }
     let apple_id = std::env::var("TERTIUM_APPLE_APPLICATION_IDENTIFIER").ok();
-    let links = link_files(project, bundle_id, apple_id.as_deref())?;
+    let links = link_files(project, bundle_id, apple_id.as_deref(), "iOS")?;
     if !cfg!(target_os = "macos") {
         return Err("the iOS build needs macOS with Xcode".into());
     }
@@ -27,27 +30,34 @@ pub(crate) fn build(root: &Path, project: &Project) -> Result<(), String> {
     let generated = root.join(".tertium");
     let ios = generated.join("hosts/ios");
     let xcode_project = "TertiumApp.xcodeproj";
-    let checked = Path::new(CHECKOUT).join("hosts/ios");
-    // Keep the generic host independent of package names and paths.
+    let checkout = Path::new(CHECKOUT);
+    // Keep the generic host independent of package names and paths. The shared
+    // shell lives in hosts/apple; the platform-neutral bridge lives in hosts/bridge.
     for (source, output) in [
-        ("Sources/GeneratedApp.swift", "GeneratedApp.swift"),
-        ("Sources/NativeSession.swift", "NativeSession.swift"),
-        ("Sources/SessionEvents.swift", "SessionEvents.swift"),
-        ("Sources/ControlRegistry.swift", "ControlRegistry.swift"),
-        ("Sources/HostRequests.swift", "HostRequests.swift"),
-        ("Sources/NativeTheme.swift", "NativeTheme.swift"),
-        ("bridge/tertium_ios.h", "tertium_ios.h"),
+        ("hosts/apple/Sources/GeneratedApp.swift", "GeneratedApp.swift"),
+        ("hosts/apple/Sources/NativeSession.swift", "NativeSession.swift"),
+        ("hosts/apple/Sources/SessionEvents.swift", "SessionEvents.swift"),
+        ("hosts/apple/Sources/ControlRegistry.swift", "ControlRegistry.swift"),
+        ("hosts/apple/Sources/HostRequests.swift", "HostRequests.swift"),
+        ("hosts/apple/Sources/NativeTheme.swift", "NativeTheme.swift"),
+        ("hosts/bridge/tertium_ios.h", "tertium_ios.h"),
         (
-            "Package.resolved",
+            "hosts/apple/Package.resolved",
             "TertiumApp.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
         ),
     ] {
-        let source = checked.join(source);
+        let source = checkout.join(source);
         let bytes =
             fs::read_to_string(&source).map_err(|err| format!("{}: {err}", source.display()))?;
         write(&ios.join(output), &bytes)?;
     }
-    let project_file = controls(&ios, &project.controls)?;
+    let project_file = controls(
+        &ios,
+        &project.controls,
+        "ios",
+        "iOS",
+        include_str!("../../templates/ios/project.pbxproj"),
+    )?;
     write(
         &ios.join("tertium-drawer.json"),
         &serde_json::to_string(&project.drawer).map_err(|err| err.to_string())?,
@@ -143,7 +153,7 @@ pub(crate) fn build(root: &Path, project: &Project) -> Result<(), String> {
 
 // Swift validates each component as a standalone schema. Its node resolver also
 // needs nested properties inline to produce live bindings, not raw dictionaries.
-fn inline_local_refs(
+pub(super) fn inline_local_refs(
     node: &mut Value,
     catalog: &Value,
     stack: &mut Vec<String>,
@@ -156,13 +166,11 @@ fn inline_local_refs(
         // Only inline the generator's pure local references. Keep upstream A2UI
         // references intact: the SDK uses those to identify DynamicString etc.
         if node.as_object().unwrap().len() != 1 || stack.iter().any(|p| p == pointer) {
-            return Err(format!(
-                "unsupported or recursive iOS schema reference #{pointer}"
-            ));
+            return Err(format!("unsupported or recursive schema reference #{pointer}"));
         }
         let resolved = catalog
             .pointer(pointer)
-            .ok_or_else(|| format!("missing iOS schema reference #{pointer}"))?;
+            .ok_or_else(|| format!("missing schema reference #{pointer}"))?;
         stack.push(pointer.to_owned());
         *node = resolved.clone();
         inline_local_refs(node, catalog, stack)?;
@@ -187,7 +195,16 @@ fn inline_local_refs(
 
 // Each package file declares a view factory named after its Swift file stem. Keep
 // arbitrary catalog names in JSON and emit only validated identifiers into Swift.
-fn controls(ios: &Path, packages: &[ControlPackage]) -> Result<String, String> {
+// `key` selects the implementations map entry; `label` names the platform in
+// errors; `template` is the platform's Xcode project template.
+pub(super) fn controls(
+    dir: &Path,
+    packages: &[ControlPackage],
+    key: &str,
+    label: &str,
+    template: &str,
+) -> Result<String, String> {
+    let article = if label == "iOS" { "an" } else { "a" };
     let mut catalogs = Vec::new();
     let mut sources = BTreeMap::new();
     let mut factories = Vec::new();
@@ -205,9 +222,9 @@ fn controls(ios: &Path, packages: &[ControlPackage]) -> Result<String, String> {
         catalog["components"] = components;
         let mut entries = BTreeMap::new();
         for (name, component) in &package.components {
-            let source = component.implementations.get("ios").ok_or_else(|| {
+            let source = component.implementations.get(key).ok_or_else(|| {
                 format!(
-                    "{}: {name} needs an iOS Swift implementation",
+                    "{}: {name} needs {article} {label} Swift implementation",
                     package.catalog_id
                 )
             })?;
@@ -239,7 +256,7 @@ fn controls(ios: &Path, packages: &[ControlPackage]) -> Result<String, String> {
             let filename = format!("ControlSource{index}.swift");
             let text =
                 fs::read_to_string(source).map_err(|e| format!("{}: {e}", source.display()))?;
-            write(&ios.join(&filename), &text)?;
+            write(&dir.join(&filename), &text)?;
             let file = format!("C1{index:022X}");
             let build = format!("C2{index:022X}");
             objects.push_str(&format!("{file} = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {filename}; sourceTree = \"<group>\";}};\n        {build} = {{isa = PBXBuildFile; fileRef = {file};}};\n        "));
@@ -249,7 +266,7 @@ fn controls(ios: &Path, packages: &[ControlPackage]) -> Result<String, String> {
         catalogs.push(json!({"catalog":catalog,"entries":entries}));
     }
     write(
-        &ios.join("control-catalogs.json"),
+        &dir.join("control-catalogs.json"),
         &Value::Array(catalogs).to_string(),
     )?;
     let registry = format!(
@@ -266,25 +283,26 @@ import A2UISwiftUI
 "#,
         factories.join(", ")
     );
-    write(&ios.join("GeneratedControls.swift"), &registry)?;
-    Ok(include_str!("../../templates/ios/project.pbxproj")
+    write(&dir.join("GeneratedControls.swift"), &registry)?;
+    Ok(template
         .replace("/* CONTROL_OBJECTS */", objects.trim_end())
         .replace("/* CONTROL_REFERENCES */", &references)
         .replace("/* CONTROL_SOURCES */", &builds))
 }
 
 // Produce only the associated-domain declaration and the site's Apple association file.
-fn link_files(
+pub(super) fn link_files(
     project: &Project,
     bundle: &str,
     apple_id: Option<&str>,
+    platform: &str,
 ) -> Result<Option<(String, String)>, String> {
     let Some(origin) = project.link_origin.as_deref() else {
         return Ok(None);
     };
     let error = || {
         format!(
-            "{}: iOS links need TERTIUM_APPLE_APPLICATION_IDENTIFIER in TEAMID.{bundle} form",
+            "{}: {platform} links need TERTIUM_APPLE_APPLICATION_IDENTIFIER in TEAMID.{bundle} form",
             project.root.join("tertium.json").display()
         )
     };
@@ -308,7 +326,7 @@ fn link_files(
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'.' | b'-'))
     {
         return Err(format!(
-            "{}: iOS links need an HTTPS domain without a port",
+            "{}: {platform} links need an HTTPS domain without a port",
             project.root.join("tertium.json").display()
         ));
     }
@@ -379,7 +397,14 @@ mod tests {
                 serde_json::from_value(json!({"implementations":{"ios":path}})).unwrap(),
             );
         }
-        let project = controls(&ios, std::slice::from_ref(&package)).unwrap();
+        let project = controls(
+            &ios,
+            std::slice::from_ref(&package),
+            "ios",
+            "iOS",
+            include_str!("../../templates/ios/project.pbxproj"),
+        )
+        .unwrap();
         let registry = fs::read_to_string(ios.join("GeneratedControls.swift")).unwrap();
         assert!(registry.contains("[First.view, Second.view]"));
         assert_eq!(project.matches("path = ControlSource").count(), 2);
@@ -398,7 +423,7 @@ mod tests {
             .implementations
             .clear();
         assert!(
-            controls(&ios, &[package])
+            controls(&ios, &[package], "ios", "iOS", include_str!("../../templates/ios/project.pbxproj"))
                 .unwrap_err()
                 .contains("needs an iOS Swift implementation")
         );
@@ -417,14 +442,15 @@ mod tests {
         let project = tertium_compiler::discover(&root).unwrap();
         let bundle = "org.tertium.links";
         assert!(
-            link_files(&project, bundle, None)
+            link_files(&project, bundle, None, "iOS")
                 .unwrap_err()
                 .contains("tertium.json")
         );
-        assert!(link_files(&project, bundle, Some("ABCDE12345.wrong.bundle")).is_err());
-        let (plist, json) = link_files(&project, bundle, Some("ABCDE12345.org.tertium.links"))
-            .unwrap()
-            .unwrap();
+        assert!(link_files(&project, bundle, Some("ABCDE12345.wrong.bundle"), "iOS").is_err());
+        let (plist, json) =
+            link_files(&project, bundle, Some("ABCDE12345.org.tertium.links"), "iOS")
+                .unwrap()
+                .unwrap();
         assert!(plist.contains("applinks:approvals.example.com"));
         let json: Value = serde_json::from_str(&json).unwrap();
         let details = &json["applinks"]["details"][0];

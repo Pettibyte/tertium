@@ -1,9 +1,10 @@
 // swift-tools-version: 6.1
-// Pins the Swift renderer used by the macOS intake tests. This is not an iOS app project.
+// Pins the Swift renderer used by the Apple host intake tests. This is not an
+// app project; the generators copy Sources/ into each generated Apple app.
 import PackageDescription
 
 let package = Package(
-    name: "TertiumIOSIntake",
+    name: "TertiumHost",
     platforms: [.macOS(.v14)],
     dependencies: [
         .package(url: "https://github.com/a2ui-project/a2ui.git", revision: "f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f")

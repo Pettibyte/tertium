@@ -21,7 +21,7 @@ What's missing is a framework that treats the web as a first-class web platform,
 
 We believe developers should write an application once and run it with the natural UI of each supported platform.
 
-**Real DOM on the web. Real native controls on Android and iOS. One component model, one Rust app.**
+**Real DOM on the web. Real native controls on Android, iOS, and macOS. One component model, one Rust app.**
 
 The foundation is [A2UI](https://a2ui.org/), an existing standard for describing interfaces in JSON.
 
@@ -33,7 +33,7 @@ Layout uses the A2UI Basic Catalog unchanged, providing a robust set of controls
  
 For behavior, Rust controllers handle typed actions and update the data that screens bind to.
 
-On the web, Rust compiles to WebAssembly and the A2UI renderer uses the real DOM. On Android and iOS, Rust compiles to native code and A2UI renderers use platform controls.
+On the web, Rust compiles to WebAssembly and the A2UI renderer uses the real DOM. On Android, iOS, and macOS, Rust compiles to native code and A2UI renderers use platform controls.
 
 No JavaScript runtime on native. No WebViews masquerading as native apps. No canvas masquerading as the web.
 
@@ -45,9 +45,9 @@ We will build three layers:
 
 2. **A shared session runtime** that connects Rust state and actions to upstream A2UI renderers, with dedicated hosts for the browser, Android, and iOS.
 
-3. **A portable component ecosystem** that starts with the A2UI Basic Catalog, shares app-wide theme tokens, and supports custom controls with one renderer per target.
+3. **A portable component ecosystem** that starts with the A2UI Basic Catalog, shares app-wide theme tokens, and supports custom controls with one renderer per platform.
 
-We will begin small: buttons, text, inputs, basic layouts, and typed actions. We will prove the architecture with sample workflow approval and banking apps, validating behavior and accessibility across platforms.
+We will begin small: buttons, text, inputs, basic layouts, and typed actions. We will prove the architecture with sample weather app that validates the code, makes real API calls, and exercises all framework functionality.
 
 ## The Third Way
 

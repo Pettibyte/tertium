@@ -8,5 +8,5 @@ Host macvm
   HostName host.docker.internal
   Port 2222
   User buildserver
-  IdentityFile /workspaces/tertium-ui/.mac/id_ed25519_macvm
+  IdentityFile /workspaces/tertium-ui-macos/.mac/id_ed25519_macvm
   StrictHostKeyChecking accept-new

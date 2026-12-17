@@ -14,9 +14,10 @@ The manifest does not describe pages. Route paths come from filenames under `app
 ```json
 {
   "name": "My App",
-  "targets": ["web", "ios"],
+  "targets": ["web", "ios", "macos"],
   "android": { "applicationId": "com.example.myapp" },
   "ios": { "bundleId": "com.example.myapp" },
+  "macos": { "bundleId": "com.example.myapp" },
   "initialize": true,
   "startup": true,
   "lifecycle": true,
@@ -44,9 +45,9 @@ Type: string. Required. The app display name. It must not be empty.
 
 ### `targets`
 
-Type: array of strings. Required. Lists the client targets to build: `web`, `android`, and `ios`. The list must not be empty and must not repeat a target.
+Type: array of strings. Required. Lists the client targets to build: `web`, `android`, `ios`, and `macos`. The list must not be empty and must not repeat a target.
 
-The current development CLI builds `web` and `ios`. `ttm build web` and `ttm dev web` require `web` in the list, and `ttm build ios` requires `ios`. Declaring `android` records the intent and validates the app ID; the CLI does not build it yet.
+The current development CLI builds `web`, `ios`, and `macos`. `ttm build web` and `ttm dev web` require `web` in the list, `ttm build ios` requires `ios`, and `ttm build macos` requires `macos`. Declaring `android` records the intent and validates the app ID; the CLI does not build it yet.
 
 ### `initialize`
 
@@ -87,6 +88,14 @@ Type: object, optional. Contains one key:
 | --- | --- |
 | `bundleId` | The iOS bundle ID. Required, and must not be empty, when `ios` is a target. |
 
+### `macos`
+
+Type: object, optional. Contains one key:
+
+| Key | Rules |
+| --- | --- |
+| `bundleId` | The macOS bundle ID. Required, and must not be empty, when `macos` is a target. |
+
 ### `links`
 
 Type: object, optional. Contains one key:
@@ -95,7 +104,7 @@ Type: object, optional. Contains one key:
 | --- | --- |
 | `origin` | The public HTTPS web address for shared links: the `https` scheme and a host, with no path, query, fragment, or credentials. |
 
-The origin and the app IDs tell Tertium which site and mobile apps to associate. The manifest does not make the association active. Your team must publish the association files for its signed builds on that domain. When `links.origin` is set, `ttm build ios` writes the association file to `dist/ios/.well-known/apple-app-site-association` and the signing entitlements, and needs `TERTIUM_APPLE_APPLICATION_IDENTIFIER` set to `TEAMID.bundleId`. Leave `links` out for local preview.
+The origin and the app IDs tell Tertium which site and apps to associate. The manifest does not make the association active. Your team must publish the association files for its signed builds on that domain. When `links.origin` is set, `ttm build ios` and `ttm build macos` write the association file to `dist/ios/.well-known/apple-app-site-association` or `dist/macos/.well-known/apple-app-site-association` and the signing entitlements under `.tertium/hosts/`, and need `TERTIUM_APPLE_APPLICATION_IDENTIFIER` set to `TEAMID.bundleId`. Leave `links` out for local preview.
 
 ### `theme`
 

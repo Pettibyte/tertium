@@ -5,9 +5,9 @@ nav_order: 60
 
 # Build and deploy
 
-Use one Tertium project to build a Web app, an Android app, and an iOS app. If your project has HTTP endpoints, build the server separately.
+Use one Tertium project to build a Web app, an Android app, an iOS app, and a macOS app. If your project has HTTP endpoints, build the server separately.
 
-> See the [README](https://github.com/Pettibyte/tertium/blob/main/README.md#hello-world-example) for current Web and iOS Simulator commands. The Android build, the signed iOS release, and the server commands in this guide are planned.
+> See the [README](https://github.com/Pettibyte/tertium/blob/main/README.md#hello-world-example) for current Web, iOS Simulator, and macOS commands. The Android build, the signed iOS release, and the server commands in this guide are planned.
 
 ## Check and preview your app
 
@@ -35,9 +35,10 @@ If your app ignores an action or stops a session, enable diagnostics at build ti
 TERTIUM_SESSION_DIAGNOSTICS=1 ttm dev web
 TERTIUM_SESSION_DIAGNOSTICS=1 ttm build web
 TERTIUM_SESSION_DIAGNOSTICS=1 ttm build ios
+TERTIUM_SESSION_DIAGNOSTICS=1 ttm build macos
 ```
 
-For Web, open the browser console. For the iOS Simulator, build on a Mac and open the Xcode debug console.
+For Web, open the browser console. For the iOS Simulator, build on a Mac and open the Xcode debug console. For macOS, run the app binary from a terminal to see the diagnostics.
 
 ```text
 [Tertium] Session 7: rejected WrongPage
@@ -80,6 +81,19 @@ iOS archive: dist/ios/my-app.xcarchive
 ```
 
 If you develop on Linux, run the same iOS command on your Mac or macOS CI runner. Check out the same commit there and copy back the archive. Tertium does not provide a remote build service. Use your normal store tooling to upload the Android App Bundle or distribute the iOS archive.
+
+## Build the macOS app
+
+On a Mac with Xcode, run `ttm build macos` from the project root:
+
+```console
+$ ttm build macos
+macOS app: dist/macos/TertiumApp.app
+```
+
+The manifest must select the `macos` target and set a non-empty `macos.bundleId`. The build also needs an index page at `/`. Tertium builds the Rust library for the Mac's architecture and links it into the app.
+
+Generated apps run on macOS 14 or later. The build uses an ad-hoc signature, so you do not need a developer account. The target does not include signed distribution or notarization yet.
 
 ## Reduce the WebAssembly download
 

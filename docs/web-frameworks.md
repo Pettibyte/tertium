@@ -71,4 +71,4 @@ Your page controllers are framework-independent. They produce the typed contract
 
 ## The native hosts
 
-The iOS host follows the same layering. The `tertium-ios-bridge` crate on crates.io binds the session. The Swift shell ships as a SwiftPM package. The control implementations ship inside that package. See [Build and deploy](build-and-deploy.md) for the native build workflow.
+The iOS host follows the same layering. The `tertium-bridge` crate on crates.io binds the session. The Swift shell ships as a SwiftPM package. The control implementations ship inside that package. See [Build and deploy](build-and-deploy.md) for the native build workflow.

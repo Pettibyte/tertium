@@ -13,7 +13,8 @@ pub use tertium_control_macros::Control;
 #[derive(Control)]
 #[control(
     web = "../../hosts/web/src/react/visibility.tsx",
-    ios = "TertiumControls.swift"
+    ios = "TertiumControls.swift",
+    macos = "TertiumControls.swift"
 )]
 struct VisibilityContainer {
     visible: Dynamic<bool>,
@@ -24,7 +25,8 @@ struct VisibilityContainer {
 #[derive(Control)]
 #[control(
     web = "../../hosts/web/src/react/data-grid.tsx",
-    ios = "TertiumControls.swift"
+    ios = "TertiumControls.swift",
+    macos = "TertiumControls.swift"
 )]
 struct DataGrid {
     data: Binding<Grid>,
@@ -39,7 +41,8 @@ pub struct SheetDismiss {}
 #[derive(Control)]
 #[control(
     web = "../../hosts/web/src/react/sheet.tsx",
-    ios = "TertiumControls.swift"
+    ios = "TertiumControls.swift",
+    macos = "TertiumControls.swift"
 )]
 struct Sheet {
     open: Dynamic<bool>,

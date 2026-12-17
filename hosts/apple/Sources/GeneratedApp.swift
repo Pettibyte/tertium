@@ -1,4 +1,6 @@
 // Owns the main-actor event queue, live renderer, and native history for a generated app.
+// One source set serves the iOS and macOS targets; platform differences sit
+// behind #if os(macOS) seams instead of forks.
 import A2UICore
 import A2UISwiftUI
 import BasicCatalog
@@ -6,61 +8,101 @@ import BasicCatalogSwiftUI
 import OrderedJSON
 import OSLog
 import SwiftUI
+#if os(macOS)
+// Desktop opens external links through AppKit; there is no UIApplication.
+import AppKit
+#endif
+
+// The drawer button leads on both platforms. macOS marks .topBarLeading
+// unavailable, so .navigation carries the same leading placement there.
+// Computed, never stored: ToolbarItemPlacement is not Sendable.
+#if os(macOS)
+private var drawerPlacement: ToolbarItemPlacement { .navigation }
+#else
+private var drawerPlacement: ToolbarItemPlacement { .topBarLeading }
+#endif
 
 @main
 struct TertiumApp: App {
     @Environment(\.scenePhase) private var phase
     @StateObject private var host = GeneratedHost()
     @State private var showMenu = false
+    #if os(macOS)
+    // The desktop drawer is a window-level overlay mirroring the Web drawer.
+    @State private var windowSize: CGSize = .zero
+    #endif
+
+    // The toolbar trigger opens and closes the drawer with the overlay motion.
+    private func menuAction() {
+        #if os(macOS)
+        withAnimation(.easeOut(duration: 0.18)) { showMenu.toggle() }
+        #else
+        showMenu = true
+        #endif
+    }
 
     var body: some Scene {
         // View recreation keeps the same processor, drafts and attachment identity.
         WindowGroup {
-            NavigationStack {
-                VStack {
-                    if host.failed {
-                        Text("The session stopped. Restart discards unsaved changes. Your last submission may have succeeded.")
-                            .accessibilityIdentifier("host-error")
-                        Button("Restart") { host.restart(foreground: phase == .active) }
-                    } else if let surface = host.surface, let page = host.viewPage {
-                        ScrollView {
-                            A2UISwiftUI.Surface(viewModel: surface, catalogs: host.catalogs).padding()
+            ZStack {
+                NavigationStack {
+                    VStack {
+                        if host.failed {
+                            Text("The session stopped. Restart discards unsaved changes. Your last submission may have succeeded.")
+                                .accessibilityIdentifier("host-error")
+                            Button("Restart") { host.restart(foreground: phase == .active) }
+                        } else if let surface = host.surface, let page = host.viewPage {
+                            ScrollView {
+                                A2UISwiftUI.Surface(viewModel: surface, catalogs: host.catalogs).padding()
+                            }
+                            .environment(\.tertiumAction) { action in host.send(action, page: page) }
+                            .id(page)
+                            .task(id: page) { host.attach(page) }
+                        } else if host.routeState == .notFound {
+                            Text("Page not found")
+                        } else if host.routeState == .forbidden {
+                            Text("Access denied")
                         }
-                        .environment(\.tertiumAction) { action in host.send(action, page: page) }
-                        .id(page)
-                        .task(id: page) { host.attach(page) }
-                    } else if host.routeState == .notFound {
-                        Text("Page not found")
-                    } else if host.routeState == .forbidden {
-                        Text("Access denied")
+                    }
+                    .toolbar {
+                        if host.canGoBack {
+                            ToolbarItem(placement: .automatic) {
+                                Button { host.back() } label: { Label(host.labels?.back ?? "Back", systemImage: "chevron.backward") }
+                            }
+                        }
+                        if !host.drawer.isEmpty && !host.failed {
+                            ToolbarItem(placement: drawerPlacement) {
+                                Button(action: menuAction) { Label(host.labels?.open ?? "Menu", systemImage: "line.3.horizontal") }
+                            }
+                        }
+                    }
+                    #if !os(macOS)
+                    .sheet(isPresented: $showMenu) {
+                        List(host.drawer, id: \.route) { entry in
+                            Button(host.labels?.entries[entry.route] ?? entry.label) {
+                                showMenu = false
+                                host.navigate(entry.route)
+                            }
+                        }
+                        .preferredColorScheme(host.preferredScheme)
+                        .accessibilityLabel(host.labels?.navigation ?? "Navigation")
+                        .safeAreaInset(edge: .top) {
+                            Button(host.labels?.close ?? "Close") { showMenu = false }
+                        }
+                    }
+                    #endif
+                }
+                #if os(macOS)
+                if showMenu {
+                    DrawerOverlay(host: host, windowSize: windowSize) {
+                        withAnimation(.easeOut(duration: 0.18)) { showMenu = false }
                     }
                 }
-                .toolbar {
-                    if host.canGoBack {
-                        ToolbarItem(placement: .automatic) {
-                            Button { host.back() } label: { Label(host.labels?.back ?? "Back", systemImage: "chevron.backward") }
-                        }
-                    }
-                    if !host.drawer.isEmpty && !host.failed {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button { showMenu = true } label: { Label(host.labels?.open ?? "Menu", systemImage: "line.3.horizontal") }
-                        }
-                    }
-                }
-                .sheet(isPresented: $showMenu) {
-                    List(host.drawer, id: \.route) { entry in
-                        Button(host.labels?.entries[entry.route] ?? entry.label) {
-                            showMenu = false
-                            host.navigate(entry.route)
-                        }
-                    }
-                    .preferredColorScheme(host.preferredScheme)
-                    .accessibilityLabel(host.labels?.navigation ?? "Navigation")
-                    .safeAreaInset(edge: .top) {
-                        Button(host.labels?.close ?? "Close") { showMenu = false }
-                    }
-                }
+                #endif
             }
+            #if os(macOS)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { windowSize = $0 }
+            #endif
             .modifier(NativeThemeModifier(theme: host.theme))
             .preferredColorScheme(host.preferredScheme)
             .environment(\.tertiumPreferredScheme, host.preferredScheme)
@@ -74,12 +116,78 @@ struct TertiumApp: App {
     }
 }
 
+#if os(macOS)
+// Desktop navigation drawer. Mirrors the Web drawer: a 40% scrim, a panel
+// sliding in from the leading edge, and the close target at the panel top.
+private struct DrawerOverlay: View {
+    let host: GeneratedHost
+    let windowSize: CGSize
+    let onDismiss: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Color.black.opacity(0.4)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onDismiss)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Button(action: onDismiss) {
+                    Label(host.labels?.close ?? "Close", systemImage: "xmark")
+                }
+                .buttonStyle(.plain)
+                .padding()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(host.drawer, id: \.route) { entry in
+                            drawerEntry(entry)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+            }
+            .frame(width: min(320, max(0, windowSize.width * 0.86)))
+            .frame(maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .shadow(color: .black.opacity(0.18), radius: 12, x: 4, y: 0)
+            .accessibilityLabel(host.labels?.navigation ?? "Navigation")
+            .transition(.move(edge: .leading))
+        }
+    }
+
+    private func drawerEntry(_ entry: GeneratedHost.DrawerEntry) -> some View {
+        // The session, not the drawer, checks access; highlight the current page.
+        let label = host.labels?.entries[entry.route] ?? entry.label
+        let current = host.currentPath == entry.route
+        return Button {
+            onDismiss()
+            host.navigate(entry.route)
+        } label: {
+            Text(label)
+                .fontWeight(current ? .semibold : .regular)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
+                .background(current ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+#endif
+
 // The Basic Catalog holds a weak handler. Each host retains its own for the session.
 private final class ExternalLinks: OpenURLHandler {
     func open(_ url: URL) {
         // Match the generated Web host's external navigation policy.
         guard url.scheme?.lowercased() == "https", url.host != nil else { return }
-        Task { @MainActor in UIApplication.shared.open(url) }
+        Task { @MainActor in
+            #if os(macOS)
+            // Desktop hands the URL to the system browser through AppKit.
+            NSWorkspace.shared.open(url)
+            #else
+            UIApplication.shared.open(url)
+            #endif
+        }
     }
 }
 
@@ -190,6 +298,9 @@ private final class GeneratedHost: ObservableObject {
     }
 
     var canGoBack: Bool { !failed && order.history.count > 1 }
+
+    // The resolved current path; the drawer highlights it as the current page.
+    var currentPath: String? { order.history.last }
 
     func start(foreground: Bool) {
         // Startup establishes the lifecycle baseline without a separate foreground event.

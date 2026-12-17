@@ -7,7 +7,7 @@ members = [
     "crates/rating-controls",
     "crates/tertium-macros",
     "crates/tertium-session",
-    "hosts/ios/bridge",
+    "hosts/bridge",
     "hosts/web/bridge",
 ]
 resolver = "3"

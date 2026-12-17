@@ -36,7 +36,7 @@ Do not re-derive decisions that are settled below. If a decision here conflicts 
 
 ### NWS API facts (live-verified 2026-12-14)
 
-- `https://api.weather.gov` responds `access-control-allow-origin: *`; data and icon endpoints return 200 for browser UAs, `curl` UAs, and the exact header `Tertium github.com/Pettibyte/tertium-ui/`. **No Web proxy is needed.** The exact header is required only on native app-originated requests (reqwest default headers, `cfg(not(wasm))`).
+- `https://api.weather.gov` responds `access-control-allow-origin: *`; data and icon endpoints return 200 for browser UAs, `curl` UAs, and the exact header `Tertium github.com/Pettibyte/tertium/`. **No Web proxy is needed.** The exact header is required only on native app-originated requests (reqwest default headers, `cfg(not(wasm))`).
 - Renderer-managed images (iOS `AsyncImage`, Web `<img>`) use platform/browser defaults; NWS accepts them.
 - `GET /points/{lat},{lon}` → GeoJSON `properties` includes `forecast`, `forecastHourly` (unused), `observationStations`, `timeZone` (IANA name, e.g. `America/Los_Angeles`), `relativeLocation`. Out-of-coverage points return 404.
 - `GET properties.forecast` → `properties.periods` (typically 14): `number`, `name`, `startTime`, `endTime` (ISO-8601 with offset), `isDaytime`, `temperature`, `temperatureUnit` ("F"), `windDirection` (cardinal string, e.g. "S"), `windSpeed` (string, e.g. "14 mph"), `icon` (URL), `shortForecast`, `detailedForecast`.

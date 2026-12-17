@@ -1,6 +1,8 @@
-# iOS renderer checks
+# Apple host renderer checks
 
-See [iOS status](../../docs/iOS-Status.md) for test results and screenshots. The [Simulator probe and UI tests](../../samples/ios-probe/) live under `samples/ios-probe/`. The probe sends the shared wire fixtures in `tests/session/fixtures/` to the upstream SwiftUI renderer. The Xcode project also runs the Weather UI tests against the app built by `ttm`. The probe itself does not link the Rust app.
+The shell in `Sources/` is one source set for the iOS and macOS targets; the
+macOS generated app builds from the same files. See [iOS status](../../specs/iOS-Status.md)
+and [macOS status](../../specs/macos-status.md) for test results and screenshots. The [Simulator probe and UI tests](../../samples/ios-probe/) live under `samples/ios-probe/`. The probe sends the shared wire fixtures in `tests/session/fixtures/` to the upstream SwiftUI renderer. The Xcode project also runs the Weather UI tests against the app built by `ttm`. The probe itself does not link the Rust app.
 
 ## Run the renderer core tests
 
@@ -9,7 +11,7 @@ Use Xcode 26.2 or later with Swift 6.2. The core tests use the renderer fixtures
 From the repository root on a Mac, run:
 
 ```sh
-swift test --package-path hosts/ios --force-resolved-versions
+swift test --package-path hosts/apple --force-resolved-versions
 ```
 
 ## Run the Simulator probe

@@ -374,7 +374,7 @@ Keep the active locale in app Rust. Use a standard language picker and an explic
 
 ### iOS bridge hardening
 
-- Document owner-thread access, exclusive dispatch, and the ban on reentry in `hosts/ios/bridge/tertium_ios.h`. Specify pointer lifetimes and the rules for callbacks after close.
+- Document owner-thread access, exclusive dispatch, and the ban on reentry in `hosts/bridge/tertium_ios.h`. Specify pointer lifetimes and the rules for callbacks after close.
 - Run the bridge stress tests and Swift teardown tests under Address Sanitizer. Run Thread Sanitizer separately on supported targets. Include late wakes during teardown. Record toolchain and target coverage.
 - Choose and document a panic policy for each build profile. Test it in a separate process. Never unwind across the C boundary or resume a session after a panic.
 - Retain the current opaque handle unless testing exposes an ownership problem. If that happens, evaluate a Rust handle registry before adding a binding generator.

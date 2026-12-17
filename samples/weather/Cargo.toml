@@ -33,5 +33,5 @@ reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tertium-web-bridge = { path = "../../hosts/web/bridge" }
 wasm-bindgen = "0.2"
 
-[target.'cfg(target_os = "ios")'.dependencies]
-tertium-ios-bridge = { path = "../../hosts/ios/bridge" }
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+tertium-bridge = { path = "../../hosts/bridge" }

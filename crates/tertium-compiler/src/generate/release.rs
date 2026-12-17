@@ -40,7 +40,9 @@ pub(super) fn check(project: &Project) -> Result<(), String> {
 // Check every copy. A valid direct dependency cannot excuse another incompatible one.
 fn matched(checkout: &Path, packages: &[Package], targets: &[String]) -> Result<(), String> {
     let release = env!("CARGO_PKG_VERSION");
-    for (name, source, target) in [
+    // The third element is the manifest targets that make the package required;
+    // `None` means the package is always required.
+    for (name, source, required_for) in [
         ("tertium", "crates/tertium", None),
         ("tertium-macros", "crates/tertium-macros", None),
         ("tertium-session", "crates/tertium-session", None),
@@ -50,8 +52,12 @@ fn matched(checkout: &Path, packages: &[Package], targets: &[String]) -> Result<
             "crates/tertium-control-macros",
             None,
         ),
-        ("tertium-web-bridge", "hosts/web/bridge", Some("web")),
-        ("tertium-ios-bridge", "hosts/ios/bridge", Some("ios")),
+        ("tertium-web-bridge", "hosts/web/bridge", Some(&["web"][..])),
+        (
+            "tertium-bridge",
+            "hosts/bridge",
+            Some(&["ios", "macos"][..]),
+        ),
     ] {
         let expected = checkout.join(source).join("Cargo.toml");
         let mut found = false;
@@ -66,7 +72,9 @@ fn matched(checkout: &Path, packages: &[Package], targets: &[String]) -> Result<
             }
             found = true;
         }
-        if !found && target.is_none_or(|t| targets.iter().any(|s| s == t)) {
+        if !found
+            && required_for.is_none_or(|ts| ts.iter().any(|t| targets.iter().any(|s| s == t)))
+        {
             return Err(format!("Missing {name} from {}", expected.display()));
         }
     }

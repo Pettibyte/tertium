@@ -33,6 +33,8 @@ pub struct Project {
     pub android_application_id: Option<String>,
     /// iOS bundle ID, if configured.
     pub ios_bundle_id: Option<String>,
+    /// macOS bundle ID, if configured.
+    pub macos_bundle_id: Option<String>,
     /// Public HTTPS origin, if configured.
     pub link_origin: Option<String>,
     /// Explicit control packages in Rust export order.
@@ -93,6 +95,7 @@ struct Manifest {
     drawer: Vec<DrawerEntry>,
     android: Option<Android>,
     ios: Option<Ios>,
+    macos: Option<Macos>,
     links: Option<Links>,
     theme: Option<Theme>,
 }
@@ -106,6 +109,12 @@ struct Android {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Ios {
+    bundle_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Macos {
     bundle_id: String,
 }
 
@@ -209,6 +218,7 @@ pub fn discover(root: &Path) -> Result<Project, String> {
         drawer: manifest.drawer,
         android_application_id: manifest.android.map(|item| item.application_id),
         ios_bundle_id: manifest.ios.map(|item| item.bundle_id),
+        macos_bundle_id: manifest.macos.map(|item| item.bundle_id),
         link_origin: manifest.links.map(|item| item.origin),
         controls: Vec::new(),
         theme: manifest.theme,
@@ -232,7 +242,7 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     }
     let mut targets = BTreeSet::new();
     for target in &manifest.targets {
-        if !matches!(target.as_str(), "web" | "android" | "ios") {
+        if !matches!(target.as_str(), "web" | "android" | "ios" | "macos") {
             return Err(format!("unknown target {target:?}"));
         }
         if !targets.insert(target.as_str()) {
@@ -252,6 +262,14 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             "ios",
             "ios.bundleId",
             manifest.ios.as_ref().map(|item| item.bundle_id.as_str()),
+        ),
+        (
+            "macos",
+            "macos.bundleId",
+            manifest
+                .macos
+                .as_ref()
+                .map(|item| item.bundle_id.as_str()),
         ),
     ] {
         if (targets.contains(target) || id.is_some()) && id.is_none_or(|id| id.trim().is_empty()) {

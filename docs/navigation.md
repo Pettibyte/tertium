@@ -78,8 +78,9 @@ The URL `https://my-app.example.com/accounts/acct-42` matches the same route as 
 
 1. Configure the Web host to serve the app on direct visits to its routes. See [Build and deploy](build-and-deploy.md).
 2. Build the iOS app with its real bundle ID and signing configuration. `ttm build ios` generates the signing entitlements and the `apple-app-site-association` file for that build.
-3. When the Android target ships, build it with its real application ID and publish `assetlinks.json` at `/.well-known/assetlinks.json` for Android App Links, using the fingerprint of the certificate that signs the installed app.
-4. Publish `apple-app-site-association` at `/.well-known/apple-app-site-association` for iOS Universal Links. Use the signed app’s associated domain and application identifier.
+3. Build the macOS app the same way. `ttm build macos` writes the entitlements and the association file under `dist/macos/.well-known/`.
+4. When the Android target ships, build it with its real application ID and publish `assetlinks.json` at `/.well-known/assetlinks.json` for Android App Links, using the fingerprint of the certificate that signs the installed app.
+5. Publish `apple-app-site-association` at `/.well-known/apple-app-site-association` for iOS and macOS Universal Links. Use the signed app’s associated domain and application identifier.
 
 The HTTPS link opens the installed app if the platform verifies the association and allows the handoff. Otherwise, it can open the same page in the browser. The manifest alone does not activate mobile links.
 

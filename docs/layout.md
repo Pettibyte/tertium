@@ -5,7 +5,7 @@ nav_order: 130
 
 # Lay out a page
 
-Start with the A2UI Basic Catalog. Tertium does not change standard controls. A `Row` stays horizontal, and a `Column` stays vertical. Use the same layout declaration on Web, Android, and iOS.
+Start with the A2UI Basic Catalog. Tertium does not change standard controls. A `Row` stays horizontal, and a `Column` stays vertical. Use the same layout declaration on Web, Android, iOS, and macOS.
 
 ## Basic Catalog primitives
 
@@ -27,7 +27,7 @@ For a worked example of a `Column`, see [Create your first page](pages.md). See 
 
 ## Control a Tertium sheet from Rust
 
-Use `Sheet` when an action must finish before a form closes. The Web host presents a bottom sheet below 48rem and a side sheet on wider screens. The iOS host uses a native sheet.
+Use `Sheet` when an action must finish before a form closes. The Web host presents a bottom sheet below 48rem and a side sheet on wider screens. The iOS and macOS hosts use a native sheet.
 
 ```json
 {

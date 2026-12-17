@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "weather" / "fixtures" / "nws"
 ICONS = ROOT / "weather" / "fixtures" / "icons"
-NATIVE_USER_AGENT = "Tertium github.com/Pettibyte/tertium-ui/"
+NATIVE_USER_AGENT = "Tertium github.com/Pettibyte/tertium/"
 
 # The same coordinate and station keys the Web journey intercepts.
 POINTS = {

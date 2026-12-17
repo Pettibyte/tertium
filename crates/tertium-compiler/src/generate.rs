@@ -2,9 +2,11 @@
 //!
 //! The compiler checks screens before they enter a platform registry.
 mod ios;
+mod macos;
 mod release;
 use super::command;
 pub(super) use ios::build as build_ios;
+pub(super) use macos::build as build_macos;
 use minijinja::{Environment, context};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
@@ -40,8 +42,8 @@ pub(super) fn starter(parent: &Path, name: &str) -> Result<(), String> {
         context! {
             api => js_literal(&checkout.join("crates/tertium"))?,
             controls => js_literal(&checkout.join("crates/tertium-controls"))?,
-            bridge => js_literal(&checkout.join("hosts/web/bridge"))?,
-            ios_bridge => js_literal(&checkout.join("hosts/ios/bridge"))?,
+            web_bridge => js_literal(&checkout.join("hosts/web/bridge"))?,
+            native_bridge => js_literal(&checkout.join("hosts/bridge"))?,
         },
     )?;
     for (path, source) in [
@@ -114,6 +116,14 @@ fn unique_pages<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Contracts, D::
 pub(super) fn contracts(root: &Path, project: &mut Project) -> Result<Contracts, String> {
     let generated = root.join(".tertium");
     app_rust(&generated, project)?;
+    // On a macOS host the registry include is live (target_os = "macos"), but
+    // the real registry needs the checked screens and is only published after
+    // this helper returns. A placeholder keeps the contract build compiling;
+    // the registry step replaces it before any host or device build.
+    write(
+        &generated.join("registry.rs"),
+        "// Placeholder replaced by `ttm check` once the screens are checked.\n#[allow(dead_code)]\nfn __tertium_open_compiled_session(\n    _wake: std::sync::Arc<dyn Fn() + Send + Sync>,\n) -> Result<tertium::TertiumAppSession, tertium::SessionError> {\n    unreachable!(\"ttm check publishes the real registry before any build\")\n}\n",
+    )?;
     let route_records: Vec<_> = project.pages.iter().map(|page| {
         json!({
             "pattern": page.route,
@@ -223,7 +233,12 @@ fn app_rust(generated: &Path, project: &Project) -> Result<(), String> {
                 pub static TABLE: tertium::RouteTable = tertium::RouteTable::new(&[#(#patterns),*]);
                 #(#destinations)*
             }
-            #[cfg(any(test, target_arch = "wasm32", target_os = "ios"))]
+            #[cfg(any(
+                test,
+                target_arch = "wasm32",
+                target_os = "ios",
+                target_os = "macos"
+            ))]
             include!(concat!(env!("CARGO_MANIFEST_DIR"), "/.tertium/registry.rs"));
         }
         .to_string(),
@@ -354,15 +369,18 @@ pub(super) fn registry(project: &Project, screens: &[Value]) -> Result<(), Strin
     } else {
         quote! { None }
     };
-    let ios_open = project.targets.iter().any(|target| target == "ios").then(|| quote! {
-        #[cfg(target_os = "ios")]
-        /// # Safety
-        /// `session_id` must be writable. Wake must remain callable after close.
-        #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn tertium_ios_open(registration: u64, wake: Option<extern "C" fn(u64)>, session_id: *mut u32) -> *mut tertium::TertiumAppSession {
-            unsafe { tertium_ios_bridge::into_handle(__tertium_open_compiled_session, registration, wake, session_id) }
-        }
-    });
+    // Both Apple hosts export the same matched-build C ABI (`tertium_ios_*`).
+    let native_open = (project.targets.iter().any(|target| target == "ios")
+        || project.targets.iter().any(|target| target == "macos"))
+        .then(|| quote! {
+            #[cfg(any(target_os = "ios", target_os = "macos"))]
+            /// # Safety
+            /// `session_id` must be writable. Wake must remain callable after close.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn tertium_ios_open(registration: u64, wake: Option<extern "C" fn(u64)>, session_id: *mut u32) -> *mut tertium::TertiumAppSession {
+                unsafe { tertium_bridge::into_handle(__tertium_open_compiled_session, registration, wake, session_id) }
+            }
+        });
     let registry = quote! {
         fn __tertium_open_compiled_session(wake: std::sync::Arc<dyn Fn()+Send+Sync>) -> Result<tertium::TertiumAppSession, tertium::SessionError> {
             let app = tertium::__private::AppState::new(crate::App::default());
@@ -377,7 +395,7 @@ pub(super) fn registry(project: &Project, screens: &[Value]) -> Result<(), Strin
         pub fn open_web_app_session(wake: wasm_bindgen::JsValue) -> Result<tertium_web_bridge::WebAppSession, String> {
             tertium_web_bridge::open(wake, __tertium_open_compiled_session)
         }
-        #ios_open
+        #native_open
     };
     write(
         &project.root.join(".tertium/registry.rs"),

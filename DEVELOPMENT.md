@@ -2,7 +2,7 @@
 
 ## Run the iOS examples
 
-See [iOS renderer checks](hosts/ios/README.md) for build and test commands on a Mac. The [iOS status log](docs/iOS-Status.md) records results, screenshots, and open checks.
+See [Apple renderer checks](hosts/apple/README.md) for build and test commands on a Mac. The [iOS status log](specs/iOS-Status.md) records results, screenshots, and open checks. The [macOS status log](specs/macos-status.md) records the macOS target checks and open console-session items.
 
 ## Connect to the macOS test VM
 

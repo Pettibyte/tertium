@@ -1,0 +1,52 @@
+// !$*UTF8*$!
+// Builds a generated macOS app against the pinned renderer. No Simulator
+// settings: the app runs directly on the host. LSMinimumSystemVersion comes
+// from MACOSX_DEPLOYMENT_TARGET in the generated Info.plist.
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        /* CONTROL_OBJECTS */
+        B10000000000000000000001 = {isa = PBXProject; buildConfigurationList = B10000000000000000000010; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = B10000000000000000000004; packageReferences = (B10000000000000000000030); productRefGroup = B10000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (B10000000000000000000002);};
+        B10000000000000000000002 = {isa = PBXNativeTarget; name = TertiumApp; productName = TertiumApp; productReference = B10000000000000000000006; productType = "com.apple.product-type.application"; buildConfigurationList = B10000000000000000000011; buildPhases = (B10000000000000000000020, B10000000000000000000021, B10000000000000000000022); buildRules = (); dependencies = (); packageProductDependencies = (B10000000000000000000031, B10000000000000000000032, B10000000000000000000033);};
+        B10000000000000000000004 = {isa = PBXGroup; children = (B10000000000000000000040, B10000000000000000000041, B10000000000000000000042, B10000000000000000000043, B10000000000000000000044, B10000000000000000000045, B10000000000000000000046, B10000000000000000000047, B10000000000000000000048, B10000000000000000000049, /* CONTROL_REFERENCES */ B10000000000000000000005); sourceTree = "<group>";};
+        B10000000000000000000005 = {isa = PBXGroup; name = Products; children = (B10000000000000000000006); sourceTree = "<group>";};
+        B10000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = TertiumApp.app; sourceTree = BUILT_PRODUCTS_DIR;};
+        B10000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (B10000000000000000000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
+        B10000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (B10000000000000000000014); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug;};
+        B10000000000000000000013 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = macosx; SUPPORTED_PLATFORMS = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0; SWIFT_VERSION = 6.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ONLY_ACTIVE_ARCH = YES; ALWAYS_SEARCH_USER_PATHS = NO; ENABLE_USER_SCRIPT_SANDBOXING = YES;};};
+        B10000000000000000000014 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = "$(TARGET_NAME)"; GENERATE_INFOPLIST_FILE = YES; SWIFT_OBJC_BRIDGING_HEADER = tertium_ios.h; OTHER_LDFLAGS = ("$(inherited)", "$(TERTIUM_RUST_ARCHIVE)");};};
+        B10000000000000000000020 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000050, B10000000000000000000051, B10000000000000000000052, B10000000000000000000053, B10000000000000000000058, B10000000000000000000060, /* CONTROL_SOURCES */ B10000000000000000000061); runOnlyForDeploymentPostprocessing = 0;};
+        B10000000000000000000021 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000055, B10000000000000000000056, B10000000000000000000057); runOnlyForDeploymentPostprocessing = 0;};
+        B10000000000000000000022 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000054, B10000000000000000000059, B10000000000000000000062); runOnlyForDeploymentPostprocessing = 0;};
+        B10000000000000000000030 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/a2ui-project/a2ui.git"; requirement = {kind = revision; revision = f30d0c1bf36cdb69e6ed3ed412c17737b7b8575f;};};
+        B10000000000000000000031 = {isa = XCSwiftPackageProductDependency; package = B10000000000000000000030; productName = A2UISwiftCore;};
+        B10000000000000000000032 = {isa = XCSwiftPackageProductDependency; package = B10000000000000000000030; productName = A2UISwiftUI;};
+        B10000000000000000000033 = {isa = XCSwiftPackageProductDependency; package = B10000000000000000000030; productName = BasicCatalogSwiftUI;};
+        B10000000000000000000040 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedApp.swift; sourceTree = "<group>";};
+        B10000000000000000000041 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSession.swift; sourceTree = "<group>";};
+        B10000000000000000000042 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionEvents.swift; sourceTree = "<group>";};
+        B10000000000000000000043 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlRegistry.swift; sourceTree = "<group>";};
+        B10000000000000000000044 = {isa = PBXFileReference; lastKnownFileType = text.json; path = control-catalogs.json; sourceTree = "<group>";};
+        B10000000000000000000045 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostRequests.swift; sourceTree = "<group>";};
+        B10000000000000000000046 = {isa = PBXFileReference; lastKnownFileType = text.json; path = tertium-drawer.json; sourceTree = "<group>";};
+        B10000000000000000000047 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTheme.swift; sourceTree = "<group>";};
+        B10000000000000000000048 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedControls.swift; sourceTree = "<group>";};
+        B10000000000000000000049 = {isa = PBXFileReference; lastKnownFileType = text.json; path = tertium-theme.json; sourceTree = "<group>";};
+        B10000000000000000000050 = {isa = PBXBuildFile; fileRef = B10000000000000000000040;};
+        B10000000000000000000051 = {isa = PBXBuildFile; fileRef = B10000000000000000000041;};
+        B10000000000000000000052 = {isa = PBXBuildFile; fileRef = B10000000000000000000042;};
+        B10000000000000000000053 = {isa = PBXBuildFile; fileRef = B10000000000000000000043;};
+        B10000000000000000000054 = {isa = PBXBuildFile; fileRef = B10000000000000000000044;};
+        B10000000000000000000055 = {isa = PBXBuildFile; productRef = B10000000000000000000031;};
+        B10000000000000000000056 = {isa = PBXBuildFile; productRef = B10000000000000000000032;};
+        B10000000000000000000057 = {isa = PBXBuildFile; productRef = B10000000000000000000033;};
+        B10000000000000000000058 = {isa = PBXBuildFile; fileRef = B10000000000000000000045;};
+        B10000000000000000000059 = {isa = PBXBuildFile; fileRef = B10000000000000000000046;};
+        B10000000000000000000060 = {isa = PBXBuildFile; fileRef = B10000000000000000000047;};
+        B10000000000000000000061 = {isa = PBXBuildFile; fileRef = B10000000000000000000048;};
+        B10000000000000000000062 = {isa = PBXBuildFile; fileRef = B10000000000000000000049;};
+    };
+    rootObject = B10000000000000000000001;
+}

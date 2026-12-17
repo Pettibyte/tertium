@@ -106,7 +106,7 @@ fn ios_starter_contract_check_needs_no_xcode() {
     fs::write(
         other.join("Cargo.toml"),
         format!(
-            "[package]\nname='tertium-ios-bridge'\nversion='{}'\nedition='2024'\n",
+            "[package]\nname='tertium-bridge'\nversion='{}'\nedition='2024'\n",
             env!("CARGO_PKG_VERSION")
         ),
     )
@@ -115,17 +115,17 @@ fn ios_starter_contract_check_needs_no_xcode() {
     let source = fs::read_to_string(&manifest).unwrap();
     let old = source
         .lines()
-        .find(|line| line.starts_with("tertium-ios-bridge ="))
+        .find(|line| line.starts_with("tertium-bridge ="))
         .unwrap();
     fs::write(
         manifest,
-        source.replace(old, "tertium-ios-bridge = { path = '../foreign' }"),
+        source.replace(old, "tertium-bridge = { path = '../foreign' }"),
     )
     .unwrap();
     let failure = cli(&app, &["check"]);
     let error = String::from_utf8_lossy(&failure.stderr);
     assert!(
-        !failure.status.success() && error.contains("Mixed Tertium build: tertium-ios-bridge"),
+        !failure.status.success() && error.contains("Mixed Tertium build: tertium-bridge"),
         "{error}"
     );
 }

@@ -7,7 +7,7 @@ nav_order: 20
 
 Build a sign-in form with a username, a masked password, and a button. Then add validation and a language picker. This page does not authenticate anyone. Use sample input, not a real password.
 
-> The screens use A2UI v1.0 JSON. The [Weather sample](https://github.com/Pettibyte/tertium/blob/main/samples/weather/README.md) is a working reference on Web and iOS.
+> The screens use A2UI v1.0 JSON. The [Weather sample](https://github.com/Pettibyte/tertium/blob/main/samples/weather/README.md) is a working reference on Web, iOS, and macOS.
 
 ## 1. Create the form
 

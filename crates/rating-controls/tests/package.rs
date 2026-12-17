@@ -12,7 +12,7 @@ fn rating_is_self_contained() {
     let rating = &package["components"]["Rating"];
     assert_eq!(rating["bindings"], json!({"value":"number"}));
     assert_eq!(rating["events"], json!({"actions":{"value":"number"}}));
-    for target in ["web", "ios"] {
+    for target in ["web", "ios", "macos"] {
         let path = Path::new(rating["implementations"][target].as_str().unwrap());
         assert!(path.is_relative() && root.join(path).is_file());
     }

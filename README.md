@@ -4,25 +4,26 @@ Tertium is a write-once, run-everywhere UI framework. It uses [A2UI](https://www
 
 ## Status
 
-Pre-alpha. Tertium works! The weather sample is a legitimate application that hits a real API, uses local storage, localization, and proves the patterns. iOS and Web work great. See a [screenshot of the weather iOS app](samples/weather/seattle-ios.png) and [web app](samples/weather/ny-web.png). 
+Pre-alpha. Tertium works! The weather sample is a legitimate application that hits a real API, uses local storage, localization, and proves the patterns. iOS, Web, and macOS work great. See screenshots of the weather [iOS app](docs/screenshots/seattle-ios.png), [web app](docs/screenshots/ny-web.png), and [macOS app](docs/screenshots/chicago-macos.png). The [macOS status log](specs/macos-status.md) records the evidence and the remaining open console checks. 
 
 ### Next Steps 
 - Android blocked on A2UI 1.0.0 release (currently at 1.0.0-alpha03 as of December 2026).
-- User-facing docs (docs/) are mostly draft (I wrote them before the framework to guide build, and they need updating). 
 - Need to publish the crate so consumers don't need to clone this repo. 
 - Theme/styling needs work (limited to light/dark, primary and secondary colors). 
+- Extract the (Windows WinUI 3 A2UI renderer from OpenClaw)[https://github.com/openclaw/openclaw-windows-node/tree/main/src/OpenClaw.Tray.WinUI/A2UI] and upgrade it to 1.0.
 
 ## Start here
 
-1. Read [Tertium v1 design](specs/Tertium-Design.md) for scope and release criteria.
-2. Read [Getting started](docs/getting-started.md) and [Create your first page](docs/pages.md) for the proposed developer experience. The [user guides](docs/) describe draft CLI commands and APIs, not features you can use today.
-3. Read [The session boundary](specs/Multi-Language.md#the-boundary-a-session-contract-not-a-shared-abi) for the split between Rust and the host. Tertium v1 supports only Rust for app logic. Prototype references in that document are historical.
-4. Read the [v1 development plan](specs/Plan.md) for the build sequence and release checks. The [Weather sample](samples/weather/README.md) is the reference application: one Rust app and shared A2UI screens on Web and iOS.
+1. [Read the docs](https://pettibyte.github.io/tertium) for v0.1 pre-alpha
+2. [Look over the Weather app sample](samples/weather/) which runs on web, iOS, macOS. 
+3. [Read the manifesto for motivation and inspiration](https://pettibyte.github.io/tertium/Manifesto.html)
+4. Read [Tertium v1 design](specs/Tertium-Design.md) for scope and release criteria.
+5. Read the [v1 development plan](specs/Plan.md) for the build sequence and release checks. 
 
 ## High Level Architecture
 
 Build your screens in `.t.json` A2UI layout paired with a `.t.rs` Rust controller logic. 
-The `ttm` compiler, with `tertium.json` in your project root, validates UI+Rust together; generates 2-way data bindings; builds web and iOS apps (Android* waiting on A2UI 1.0 release); and integrates any custom controls. 
+The `ttm` compiler, with `tertium.json` in your project root, validates UI+Rust together; generates 2-way data bindings; builds web, iOS, and macOS apps (Android* waiting on A2UI 1.0 release); and integrates any custom controls. 
 A session with the OS-specific host bridges your controller to the UI. This is the required runtime component. 
 A2UI provides validation, accessibility, and a standard control library. 
 
@@ -36,7 +37,7 @@ A2UI provides validation, accessibility, and a standard control library.
                     │
        ┌────────────┴────┬────────────────────┐
        │                 │                    │
-    Web host          iOS host         Android host (coming soon)*
+    Web host     iOS/macOS host         Android host (coming soon)*
        │                 │                    │
    React A2UI       SwiftUI A2UI     Jetpack Compose A2UI
        │                 │                    │
@@ -46,7 +47,7 @@ A2UI provides validation, accessibility, and a standard control library.
 
 ## Hello World Example
 
-From the Tertium checkout, install the development CLI and create a counter app outside the repository. Use the [devcontainer](.devcontainer/README.md) for Web development or a Mac with Xcode for iOS. The generated project references your local checkout.
+From the Tertium checkout, install the development CLI and create a counter app outside the repository. Use the [devcontainer](.devcontainer/README.md) for Web development or a Mac with Xcode for iOS and macOS. The generated project references your local checkout.
 
 ```sh
 cargo install --locked --path crates/tertium-compiler
@@ -121,13 +122,14 @@ impl Counter {
 
 ### Choose the targets and button color
 
-Replace `tertium.json` with this configuration. Change `primary` to set the button background and `onPrimary` to set its text color. This example uses the light [theme](docs/user/themes.md) on both platforms.
+Replace `tertium.json` with this configuration. Change `primary` to set the button background and `onPrimary` to set its text color. This example uses the light [theme](docs/themes.md) on every target.
 
 ```json
 {
   "name": "hello-world",
-  "targets": ["web", "ios"],
+  "targets": ["web", "ios", "macos"],
   "ios": { "bundleId": "org.example.helloworld" },
+  "macos": { "bundleId": "org.example.helloworld" },
   "theme": {
     "mode": "light",
     "light": { "primary": "#2455A4", "onPrimary": "#FFFFFF" }
@@ -165,7 +167,19 @@ xcrun simctl install booted dist/ios/TertiumApp.app
 xcrun simctl launch booted org.example.helloworld
 ```
 
-Tap **Add one** to verify the same counter on iOS. To test the counter without a simulator, see [Testing](docs/user/testing.md).
+Tap **Add one** to verify the same counter on iOS. To test the counter without a simulator, see [Testing](docs/testing.md).
+
+### Build and run on macOS
+
+On a Mac with Xcode, open the project directory and run:
+
+```sh
+ttm check
+ttm build macos
+open dist/macos/TertiumApp.app
+```
+
+Select **Add one** to verify the same counter on macOS. The build uses an ad-hoc signature, so you do not need a developer account. See [Build and deploy](docs/build-and-deploy.md) for the manifest gates and the deployment details.
 
 ## Control Library
 

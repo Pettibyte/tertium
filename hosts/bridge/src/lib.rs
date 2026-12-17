@@ -177,7 +177,7 @@ mod tests {
         assert!(!handle.is_null());
         assert_eq!(id, 7);
         let steps: Vec<Value> = serde_json::from_str(include_str!(
-            "../../../../tests/session/form-cases.json"
+            "../../../tests/session/form-cases.json"
         ))
         .unwrap();
         for mut step in steps {

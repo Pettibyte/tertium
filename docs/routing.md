@@ -5,7 +5,7 @@ nav_order: 30
 
 # Routing
 
-A screen’s file path is its route. Put the screen in a `.t.json` file and its Rust controller beside it in a `.t.rs` file. Tertium uses the same route on Web, Android, and iOS. You do not register the screen in three platform projects.
+A screen’s file path is its route. Put the screen in a `.t.json` file and its Rust controller beside it in a `.t.rs` file. Tertium uses the same route on Web, Android, iOS, and macOS. You do not register the screen in separate platform projects.
 
 ## Lay out your app
 
@@ -86,7 +86,7 @@ Pass the account ID, not the whole account record. Tertium generates a typed Rus
 
 ## Open the same route from a link
 
-If you publish the app at `my-app.example.com`, `https://my-app.example.com/accounts/acct-42` can open that account on Web or in the installed app. Mobile links require Android App Links or iOS Universal Links setup; the [manifest reference](tertium.json.md#links) covers the `links` origin that feeds the association files. The browser is the fallback.
+If you publish the app at `my-app.example.com`, `https://my-app.example.com/accounts/acct-42` can open that account on Web or in the installed app. Mobile links require Android App Links or iOS/macOS Universal Links setup; the [manifest reference](tertium.json.md#links) covers the `links` origin that feeds the association files. The browser is the fallback.
 
 A controller marked `#[tertium::page(access = PageAccess::Authenticated)]` requires sign-in. Tertium holds the destination for a signed-out user. After app-owned sign-in, Tertium checks the destination policy again. See [Sign in and protect a page](auth.md). The backend still enforces access to the account and its actions.
 

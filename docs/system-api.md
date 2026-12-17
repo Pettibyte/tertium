@@ -7,7 +7,7 @@ nav_order: 90
 
 Use the system API from Rust when a page needs something outside its UI. For example, a page can remember a filter without knowing whether it runs in a browser or on a phone.
 
-> Local key-value storage is implemented on Web and iOS. Location, file upload, and motion sensors are roadmap sketches, not available APIs.
+> Local key-value storage is implemented on Web, iOS, and macOS. Location, file upload, and motion sensors are roadmap sketches, not available APIs.
 
 ## Save a preference
 
@@ -52,7 +52,7 @@ V1 does not provide sync, cross-key transactions, or local queries. The app deci
 
 The Rust API turns each call into a typed host request. The generated host returns the result with the request ID. The controller’s future resumes with that result. The host can deliver the result while the controller waits. The controller must not block the UI thread. Tertium discards late results for a closed session.
 
-The Web host uses namespaced browser storage; the iOS host uses an app-private file store. There is no Android host yet. The Rust API does not expose the underlying mechanism. The optional HTTP server does not have access to the client’s device storage.
+The Web host uses namespaced browser storage; the iOS and macOS hosts use an app-private file store. There is no Android host yet. The Rust API does not expose the underlying mechanism. The optional HTTP server does not have access to the client’s device storage.
 
 ## Roadmap capabilities
 

@@ -290,6 +290,29 @@ fn rejects_invalid_segments() {
 }
 
 #[test]
+fn accepts_macos_target_and_carries_bundle_id() {
+    // The macOS target mirrors iOS: a selected target needs a non-empty
+    // bundle ID, and the ID is carried through Project for the generator.
+    let dir = app(
+        r#"{"name":"Test","targets":["macos"],"macos":{"bundleId":"org.tertium.test"}}"#,
+    );
+    pair(dir.path(), "index");
+    let project = discover(dir.path()).unwrap();
+    assert_eq!(project.targets, ["macos"]);
+    assert_eq!(project.macos_bundle_id.as_deref(), Some("org.tertium.test"));
+    assert!(project.ios_bundle_id.is_none());
+
+    // A macOS bundle ID without the selected target is still validated and
+    // carried when the key is present.
+    let declared = app(
+        r#"{"name":"Test","targets":["web"],"macos":{"bundleId":"org.tertium.test"}}"#,
+    );
+    pair(declared.path(), "index");
+    let project = discover(declared.path()).unwrap();
+    assert_eq!(project.macos_bundle_id.as_deref(), Some("org.tertium.test"));
+}
+
+#[test]
 fn rejects_invalid_manifests() {
     for (manifest, expected) in [
         ("{", "EOF"),
@@ -305,6 +328,15 @@ fn rejects_invalid_manifests() {
             "android.applicationId",
         ),
         (r#"{"name":"Test","targets":["ios"]}"#, "ios.bundleId"),
+        (r#"{"name":"Test","targets":["macos"]}"#, "macos.bundleId"),
+        (
+            r#"{"name":"Test","targets":["macos"],"macos":{"bundleId":" "}}"#,
+            "macos.bundleId",
+        ),
+        (
+            r#"{"name":"Test","targets":["macos"],"macos":{"bundleId":"org.x","extra":1}}"#,
+            "unknown field",
+        ),
         (
             r#"{"name":"Test","targets":["web"],"drawer":[{"route":"/[id]","label":"Item"}]}"#,
             "drawer route",

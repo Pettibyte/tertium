@@ -5,9 +5,9 @@ nav_order: 120
 
 # Theme your app
 
-Set a theme once for the app shell and its screens. Use the same tokens on Web, Android, and iOS. The controls keep their platform appearance. A token describes a role, not an exact visual match across platforms.
+Set a theme once for the app shell and its screens. Use the same tokens on Web, Android, iOS, and macOS. The controls keep their platform appearance. A token describes a role, not an exact visual match across platforms.
 
-> The generated Web and iOS hosts support session appearance changes. Other renderer integrations below are proposals.
+> The generated Web, iOS, and macOS hosts support session appearance changes. Other renderer integrations below are proposals.
 
 ## Define the theme
 

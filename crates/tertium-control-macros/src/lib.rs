@@ -4,7 +4,7 @@ use proc_macro::TokenStream;
 use quote::quote;
 use syn::{Data, DeriveInput, Error, Fields, LitStr, parse_macro_input};
 
-/// Declare a component with optional `#[control(web = "...", ios = "...")]` source paths.
+/// Declare a component with optional `#[control(web = "...", ios = "...", macos = "...")]` source paths.
 #[proc_macro_derive(Control, attributes(control))]
 pub fn control(input: TokenStream) -> TokenStream {
     // Report malformed declarations at the field or attribute that caused the error.
@@ -31,8 +31,10 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 "web"
             } else if meta.path.is_ident("ios") {
                 "ios"
+            } else if meta.path.is_ident("macos") {
+                "macos"
             } else {
-                return Err(meta.error("expected web or ios"));
+                return Err(meta.error("expected web, ios, or macos"));
             };
             if paths.iter().any(|(key, _)| *key == target) {
                 return Err(meta.error("duplicate renderer target"));

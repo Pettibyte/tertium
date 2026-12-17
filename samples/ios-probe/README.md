@@ -16,6 +16,6 @@ inert on devices.
 
 The probe and tests do not ship in generated apps.
 
-See [iOS test commands](../../hosts/ios/README.md) to run the probe and the
-generated app tests. See [iOS status](../../docs/iOS-Status.md) for the
+See [iOS test commands](../../hosts/apple/README.md) to run the probe and the
+generated app tests. See [iOS status](../../specs/iOS-Status.md) for the
 results.

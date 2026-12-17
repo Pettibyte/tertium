@@ -5,7 +5,7 @@ nav_order: 140
 
 # Create a custom control
 
-A custom control adds a new catalog entry without changing A2UI or replacing a standard control. The shipped workflow: declare the control in Rust with `#[derive(Control)]`, implement its Web and iOS renderers beside the declaration, and export the catalog from your app. The build registers the renderers and checks every use on a screen.
+A custom control adds a new catalog entry without changing A2UI or replacing a standard control. The shipped workflow: declare the control in Rust with `#[derive(Control)]`, implement its Web, iOS, and macOS renderers beside the declaration, and export the catalog from your app. The build registers the renderers and checks every use on a screen.
 
 The [rating-controls crate](https://github.com/Pettibyte/tertium/blob/main/crates/rating-controls) is the complete minimal example, and the shipped Tertium controls — `VisibilityContainer`, `DataGrid`, and `Sheet` — use the same pattern. This guide follows the rating control: a bound number with named submit actions.
 
@@ -38,7 +38,7 @@ struct Rated {
 
 #[allow(dead_code)]
 #[derive(Control)]
-#[control(web = "rating.tsx", ios = "Rating.swift")]
+#[control(web = "rating.tsx", ios = "Rating.swift", macos = "Rating.swift")]
 struct Rating {
     value: Binding<f64>,
     actions: Vec<NamedAction<Rated>>,
@@ -69,7 +69,7 @@ The derive builds the A2UI schema and the compiler metadata from the same declar
 }
 ```
 
-Renderer paths are relative to the declaring package, and every target your app builds needs an entry. A control without an iOS Swift implementation fails the iOS build. The crate needs no JavaScript or Swift build settings of its own: the renderers import the packages the generated host provides.
+Renderer paths are relative to the declaring package, and every target your app builds needs an entry. A control without an iOS Swift implementation fails the iOS build, and one without a macOS entry fails the macOS build. The crate needs no JavaScript or Swift build settings of its own: the renderers import the packages the generated host provides.
 
 ## 2. Add the package to your app
 
@@ -154,7 +154,7 @@ export default createComponentImplementation({
 });
 ```
 
-The iOS renderer is a SwiftUI view factory in the package's Swift file. The generated host registers every factory from the control catalog:
+The iOS and macOS renderer is a SwiftUI view factory in the package's Swift file; one platform-neutral file serves both Apple targets. The generated host registers every factory from the control catalog:
 
 ```swift
 // Submit the bound rating through the generated host's generic action sink.
@@ -177,12 +177,12 @@ For a larger working reference, the shipped [DataGrid renderer](https://github.c
 1. Run the package's own tests. The rating crate's tests check that the declaration is self-contained: renderer paths resolve inside the package, and the catalog schema matches the declared bindings and events.
 2. Run the app on Web. Check that the control renders the bound value, and that each declared action reaches its Rust method with the typed payload.
 3. Break a binding on purpose, for example point `value` at a string field, and check that the build rejects the screen.
-4. Run the iOS Simulator build and repeat checks 2 and 3.
+4. Run the iOS Simulator build and the macOS build, and repeat checks 2 and 3.
 5. For a layout-adaptive control, check that focus and reading order survive a width change, as the DataGrid tests do.
 
 ## Limits
 
-The wired renderers are Web (React) and iOS (SwiftUI). There is no Android host yet, and Lit, Angular, Flutter, WinUI, and GTK need their own host integration before they can render a Tertium control. The Web host pins `@a2ui/react` and `@a2ui/web_core` at 0.17; a control package must target the pinned SDKs.
+The wired renderers are Web (React) and Apple (SwiftUI, one file for iOS and macOS). There is no Android host yet, and Lit, Angular, Flutter, WinUI, and GTK need their own host integration before they can render a Tertium control. The Web host pins `@a2ui/react` and `@a2ui/web_core` at 0.17; a control package must target the pinned SDKs.
 
 ## References
 

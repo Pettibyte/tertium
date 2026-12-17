@@ -33,27 +33,60 @@ private struct TertiumSheet: View {
     var body: some View {
         // Read the binding here so model changes invalidate the presenting view.
         let open = node.bool(for: "open") == true
-        let enabled = node.bool(for: "dismissible") == true
-        let label = node.dictionary(for: "dismiss")?["label"] as? DataBinding<String>
         Color.clear.frame(width: 0, height: 0)
             .sheet(isPresented: Binding(get: { open }, set: { if !$0 { requestDismissal() } })) {
-                NavigationStack {
-                    ScrollView {
-                        if let child = node.child(for: "child") {
-                            ComponentNodeView(node: child).padding()
-                        }
-                    }
-                    .navigationTitle(node.string(for: "title") ?? "")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(label?.value ?? "") { requestDismissal() }.disabled(!enabled)
-                        }
-                    }
-                }
-                .preferredColorScheme(preferredScheme)
-                .interactiveDismissDisabled(!enabled)
+                sheetContent
             }
     }
+
+    #if os(macOS)
+    // A native system modal with a content header: the title and the single
+    // dismiss target sit at the top of the panel, where the old toolbar slot
+    // could not put them. The width mirrors the Web sheet's 30rem panel.
+    private var sheetContent: some View {
+        let enabled = node.bool(for: "dismissible") == true
+        let dismissLabel = (node.dictionary(for: "dismiss")?["label"] as? DataBinding<String>)?.value ?? ""
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(node.string(for: "title") ?? "").font(.headline)
+                Spacer()
+                Button(dismissLabel) { requestDismissal() }.disabled(!enabled)
+            }
+            .padding()
+            Divider()
+            ScrollView {
+                if let child = node.child(for: "child") {
+                    ComponentNodeView(node: child).padding()
+                }
+            }
+        }
+        .frame(width: 480)
+        .frame(minHeight: 300, maxHeight: 560)
+        .preferredColorScheme(preferredScheme)
+        .interactiveDismissDisabled(!enabled)
+    }
+    #else
+    // iOS keeps its native card sheet with the dismissal in the navigation bar.
+    private var sheetContent: some View {
+        let enabled = node.bool(for: "dismissible") == true
+        let dismissLabel = (node.dictionary(for: "dismiss")?["label"] as? DataBinding<String>)?.value ?? ""
+        return NavigationStack {
+            ScrollView {
+                if let child = node.child(for: "child") {
+                    ComponentNodeView(node: child).padding()
+                }
+            }
+            .navigationTitle(node.string(for: "title") ?? "")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(dismissLabel) { requestDismissal() }.disabled(!enabled)
+                }
+            }
+        }
+        .preferredColorScheme(preferredScheme)
+        .interactiveDismissDisabled(!enabled)
+    }
+    #endif
 }
 
 private struct VisibilityContainer: View {

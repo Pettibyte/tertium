@@ -2,7 +2,7 @@
 
 “Build forms and record-heavy apps with native controls on iOS and Android, real DOM on the Web, and no platform screen code.”
 
-Tertium is an UI framework that uses A2UI https://a2ui.org/ and Rust to build iOS, Android and Web apps (Mac via Catalyst; Windows and Linux planned). It uses real native code with platform-native controls on native operating systems, and WASM with real DOM on the web. (Tertium is Latin for *the third option*, a nod to our manifesto's third way.) 
+Tertium is an UI framework that uses A2UI https://a2ui.org/ and Rust to build iOS, Android, macOS and Web apps (Windows and Linux planned). It uses real native code with platform-native controls on native operating systems, and WASM with real DOM on the web. macOS is a native SwiftUI host, not Mac Catalyst; see the [macOS app target plan](macos-app-target.md). (Tertium is Latin for *the third option*, a nod to our manifesto's third way.) 
 
 ## Tenets
 

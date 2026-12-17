@@ -22,7 +22,7 @@ serde_json = "1"
 tertium-session = { path = "../../../../crates/tertium-session" }
 
 [target.'cfg(target_os = "ios")'.dependencies]
-tertium-ios-bridge = { path = "../../../../hosts/ios/bridge" }
+tertium-bridge = { path = "../../../../hosts/bridge" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 tertium-web-bridge = { path = "../../../../hosts/web/bridge" }

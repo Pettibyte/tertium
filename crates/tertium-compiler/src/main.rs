@@ -25,7 +25,7 @@ fn run() -> Result<(), String> {
     let cwd = env::current_dir().map_err(|err| err.to_string())?;
     match args.as_slice() {
         ["new", name] => generate::starter(&cwd, name),
-        ["check"] | ["build", "web" | "ios"] | ["dev", "web"] => {
+        ["check"] | ["build", "web" | "ios" | "macos"] | ["dev", "web"] => {
             // Every target and the app's Rust tests use the same checked registry.
             let dev = args[0] == "dev";
             let mut project = discover(&cwd)?;
@@ -38,6 +38,12 @@ fn run() -> Result<(), String> {
                     return Err("ios is not a selected target".into());
                 }
                 return generate::build_ios(&cwd, &project);
+            }
+            if args == ["build", "macos"] {
+                if !project.targets.iter().any(|target| target == "macos") {
+                    return Err("macos is not a selected target".into());
+                }
+                return generate::build_macos(&cwd, &project);
             }
             if args == ["check"] {
                 println!("Checked {} screen(s)", screens.len());
@@ -65,7 +71,9 @@ fn run() -> Result<(), String> {
         ["build" | "dev", target] => Err(format!(
             "Target {target:?} is not supported by this development CLI"
         )),
-        _ => Err("Usage: ttm new <name> | check | build web | build ios | dev web".into()),
+        _ => Err(
+            "Usage: ttm new <name> | check | build web | build ios | build macos | dev web".into(),
+        ),
     }
 }
 

@@ -42,7 +42,7 @@ Start with C# and WinUI 3 on x64 in an unpackaged probe. Pin .NET, Windows SDK, 
 
 - **A2UI runtime:** Start with a plain .NET library. It owns surface state, JSON Pointer, bindings, validation, node resolution, and action envelopes. Check existing core implementations for reuse, but do not add a JS or Flutter runtime just to reuse a renderer. Keep the library free of WinUI and Rust dependencies.
 - **WinUI adapter:** Create and update native controls on the UI thread. Keep control identity for surviving nodes. Write user edits through the resolved binding. Do not echo programmatic updates as user edits. Resolve action context at activation time, in the clicked node’s scope. Remove subscriptions when nodes leave the tree.
-- **Tertium host:** Start with a fixture session. Then add a Windows DLL bridge to `tertium-session` using the [iOS ABI](../hosts/ios/bridge/tertium_ios.h) as a reference. Specify version negotiation, buffer ownership, and close semantics. The host translates actions and applies session batches. Keystrokes stay local. Rust owns business validation.
+- **Tertium host:** Start with a fixture session. Then add a Windows DLL bridge to `tertium-session` using the [iOS ABI](../hosts/bridge/tertium_ios.h) as a reference. Specify version negotiation, buffer ownership, and close semantics. The host translates actions and applies session batches. Keystrokes stay local. Rust owns business validation.
 
 ## 3. Reuse the conformance cases as executable contracts
 

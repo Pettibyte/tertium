@@ -1,7 +1,8 @@
 {
   "name": "weather",
-  "targets": ["web", "ios"],
+  "targets": ["web", "ios", "macos"],
   "ios": { "bundleId": "org.tertium.weather" },
+  "macos": { "bundleId": "org.tertium.weather" },
   "initialize": true,
   "drawer": [
     { "route": "/", "label": "Home" },

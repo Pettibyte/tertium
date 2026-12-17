@@ -785,6 +785,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tertium-bridge"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tertium-session",
+]
+
+[[package]]
 name = "tertium-compiler"
 version = "0.1.0"
 dependencies = [
@@ -815,15 +824,6 @@ dependencies = [
  "serde_json",
  "tertium",
  "tertium-control-macros",
-]
-
-[[package]]
-name = "tertium-ios-bridge"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tertium-session",
 ]
 
 [[package]]

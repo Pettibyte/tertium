@@ -20,7 +20,7 @@ The working tree based on `a051dd7` passed all four Swift core tests and the sta
 
 The first run exposed missing action buttons in Rating and DataGrid. The Swift renderer validates each component separately. Adding catalog definitions allowed validation but did not resolve the nested label bindings. The iOS generator now expands local schema references and preserves upstream binding references. The shared catalog did not change.
 
-On `macvm`, see `~/tertium-refactor.ZOlnz0/` for `core.log`, `Probe.xcresult`, `results/GeneratedIOS.xcresult`, and `DarkPortfolio.xcresult`. See the [test instructions](../hosts/ios/README.md) to repeat the checks.
+On `macvm`, see `~/tertium-refactor.ZOlnz0/` for `core.log`, `Probe.xcresult`, `results/GeneratedIOS.xcresult`, and `DarkPortfolio.xcresult`. See the [test instructions](../hosts/apple/README.md) to repeat the checks.
 
 After the plot moved into the [portfolio catalog](../samples/portfolio/src/controls.rs), both portfolio tests passed again. See `~/tertium-refactor.ZOlnz0/AppPlot.xcresult` on `macvm`.
 

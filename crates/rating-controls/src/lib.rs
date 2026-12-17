@@ -11,7 +11,7 @@ struct Rated {
 
 #[allow(dead_code)]
 #[derive(Control)]
-#[control(web = "rating.tsx", ios = "Rating.swift")]
+#[control(web = "rating.tsx", ios = "Rating.swift", macos = "Rating.swift")]
 struct Rating {
     value: Binding<f64>,
     actions: Vec<NamedAction<Rated>>,

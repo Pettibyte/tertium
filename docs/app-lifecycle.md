@@ -7,7 +7,7 @@ nav_order: 110
 
 An app can go into the background and return with its screens intact. It can also restart with no memory of the previous session. Tertium treats those cases differently.
 
-> Lifecycle events ship on Web and iOS. This guide states the contract the session and its hosts follow.
+> Lifecycle events ship on Web, iOS, and macOS. This guide states the contract the session and its hosts follow.
 
 ## What your app receives
 
@@ -38,6 +38,7 @@ An approval can reach the server even if the app stops before it receives the re
 | Web | Read `document.visibilityState` at startup and observe `visibilitychange`. Treat a reload or recreation after tab discard as a new session. |
 | Android | Observe the app’s foreground state with `ProcessLifecycleOwner`. Keep session ownership separate from an individual Activity or Compose view. |
 | iOS | Observe SwiftUI `scenePhase` for the scene that owns the session. Map `.background` and `.active` to transitions. Do not treat `.inactive` alone as background. |
+| macOS | Observe SwiftUI `scenePhase`, available on macOS 11 and later. Map `.background` and `.active` to transitions as on iOS. |
 
 Pass initial visibility in the launch context. Send `Backgrounded` and `Foregrounded` only for changes, not as a second startup signal. Suppress duplicate host notifications. Deliver lifecycle events, actions, and effect results through the same ordered queue in the Tertium app session. Do not wait for Rust before allowing the platform to suspend the app.
 

@@ -1,6 +1,6 @@
 # Weather sample
 
-Weather uses the same Rust page controllers and A2UI screens on the Web and iOS. It shows the latest observation from a nearby station and up to seven days of forecasts from the US National Weather Service (NWS).
+Weather uses the same Rust page controllers and A2UI screens on the Web, iOS, and macOS. It shows the latest observation from a nearby station and up to seven days of forecasts from the US National Weather Service (NWS).
 
 ## Run on the Web
 
@@ -21,6 +21,17 @@ Open the local URL that `ttm` prints. The Web build writes the bundle to `dist/w
 
 The app follows the system theme until you use the dark mode button. The button then switches between light and dark.
 
+## Run on macOS
+
+From `samples/weather` on a Mac with Xcode, run:
+
+```sh
+ttm check
+ttm build macos
+```
+
+The app is `dist/macos/TertiumApp.app`. It runs directly on macOS; there is no Simulator step. The build reads the shared Apple host shell from `hosts/apple/Sources`. Because this sample declares `links.origin`, the build also needs `TERTIUM_APPLE_APPLICATION_IDENTIFIER` in `TEAMID.org.tertium.weather` form and writes association files under `dist/macos/.well-known/` and `.tertium/hosts/macos/`. See [the Apple host checks](../../hosts/apple/README.md) for test commands.
+
 ## Follow a location through the code
 
 Each `.t.json` file defines a screen and binds controls to the model and actions in its `.t.rs` controller. [tertium.json](tertium.json) enables startup initialization and lists Home and Settings in the drawer.
@@ -37,7 +48,7 @@ The current conditions card shows the station name, identifier, and observation 
 
 ## Storage and offline use
 
-The app uses browser `localStorage` on the Web and app-private storage on iOS. The list and preferences use `weather.locations.v1`, `weather.language.v1`, and `weather.theme.v1`.
+The app uses browser `localStorage` on the Web and app-private storage on iOS and macOS. The list and preferences use `weather.locations.v1`, `weather.language.v1`, and `weather.theme.v1`.
 
 For saved locations, the app stores reports under `weather.report.v2.<locationId>`. For other links, reports stay in session memory. Links reveal coordinates but contain no labels. The app does not send labels to NWS.
 

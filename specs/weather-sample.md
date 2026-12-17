@@ -145,7 +145,7 @@ Keep the NWS client and response types in the sample, separate from page models.
 NWS requires an identifying `User-Agent`. Set this exact header on native requests from the app’s HTTP client:
 
 ```http
-User-Agent: Tertium github.com/Pettibyte/tertium-ui/
+User-Agent: Tertium github.com/Pettibyte/tertium/
 ```
 
 Use the platform default for renderer-managed images and the browser default on Web. Fetch data and icons directly without a proxy.
