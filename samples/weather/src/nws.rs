@@ -269,7 +269,7 @@ fn client() -> reqwest::Client {
         CLIENT
             .get_or_init(|| {
                 reqwest::Client::builder()
-                    .user_agent("Tertium github.com/Pettibyte/tertium-ui/")
+                    .user_agent("Tertium github.com/Pettibyte/tertium/")
                     .build()
                     .unwrap_or_default()
             })
