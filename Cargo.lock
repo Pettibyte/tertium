@@ -785,23 +785,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "tertium-cli"
-version = "0.1.0"
-dependencies = [
- "minijinja",
- "proc-macro2",
- "quote",
- "serde",
- "serde_json",
- "tertium-compiler",
-]
-
-[[package]]
 name = "tertium-compiler"
 version = "0.1.0"
 dependencies = [
  "heck",
  "jsonschema",
+ "minijinja",
+ "proc-macro2",
+ "quote",
  "serde",
  "serde_json",
  "tempfile",

@@ -4,7 +4,7 @@
  * The journey builds with a deployment base path, serves the bundle with a
  * server rewrite, and intercepts every NWS request: data comes from the same
  * fixture files the Rust tests use, and icons come from local PNGs. No live
- * NWS access is needed. Run `cargo build -p tertium-cli --bin ttm` first.
+ * NWS access is needed. Run `cargo build -p tertium-compiler --bin ttm` first.
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';

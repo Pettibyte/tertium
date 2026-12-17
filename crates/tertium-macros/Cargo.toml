@@ -3,6 +3,8 @@ name = "tertium-macros"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+description = "Procedural macros generating compiler contracts and typed session registrations for Tertium."
+repository.workspace = true
 
 [lib]
 proc-macro = true

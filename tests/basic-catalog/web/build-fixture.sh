@@ -27,7 +27,7 @@ fi
 
 # Prerequisite 3: the compiler CLI built from this checkout.
 ttm="$checkout/target/debug/ttm"
-(cd "$checkout" && cargo build -p tertium-cli --bin ttm)
+(cd "$checkout" && cargo build -p tertium-compiler --bin ttm)
 
 # The checklist and the probe resolve @playwright/test and @a2ui through
 # these symlinks, so no second package layout is needed.

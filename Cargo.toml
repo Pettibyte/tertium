@@ -1,7 +1,6 @@
 [workspace]
 members = [
     "crates/tertium",
-    "crates/tertium-cli",
     "crates/tertium-compiler",
     "crates/tertium-control-macros",
     "crates/tertium-controls",
@@ -16,6 +15,7 @@ resolver = "3"
 [workspace.package]
 edition = "2024"
 license = "BSD-2-Clause"
+repository = "https://github.com/Pettibyte/tertium"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

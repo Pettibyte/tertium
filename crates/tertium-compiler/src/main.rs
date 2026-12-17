@@ -1,7 +1,7 @@
 //! Runs the local Tertium development workflow.
 //!
 //! The CLI coordinates discovery, Rust contract extraction, screen checks, and
-//! host tools. The compiler owns validation rules. The Web host owns rendering.
+//! host tools. The library modules own validation rules. The Web host owns rendering.
 mod generate;
 
 use serde_json::Value;

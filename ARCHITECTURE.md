@@ -9,11 +9,11 @@ Milestone 1 proved the action and update flow. Milestone 2 added `ttm`, source c
 | Part | Responsibility | Source |
 | --- | --- | --- |
 | App sources | A `.t.json` file defines a screen and its bindings. The paired `.t.rs` file defines its model and actions. | [Weather sample](samples/weather/app) |
-| CLI and compiler | `ttm` discovers pages. It checks screens against the pinned schemas and Rust contracts, then generates route and page wiring. | [CLI](crates/tertium-cli/src/main.rs), [Templates](crates/tertium-cli/templates/), [Compiler](crates/tertium-compiler/src) |
+| CLI and compiler | `ttm` discovers pages. It checks screens against the pinned schemas and Rust contracts, then generates route and page wiring. | [CLI](crates/tertium-compiler/src/main.rs), [Templates](crates/tertium-compiler/templates/), [Compiler](crates/tertium-compiler/src) |
 | Rust authoring API | `PageModel` describes field types. `#[tertium::page]` generates metadata and typed wrappers. `ActionContext` provides page updates, navigation, and calls to the host. | [Page macro](crates/tertium-macros/src/lib.rs), [Action context](crates/tertium/src/context.rs) |
 | Runtime | The session matches routes and checks access. It owns the active route, page identity, committed app values, and pending work. | [Routing](crates/tertium-session/src/routing.rs), [Page runtime](crates/tertium-session/src/page.rs) |
 | Web host | The WASM bridge carries JSON text. The host owns the event queue, drawer, and browser history. The renderer owns live input, focus, and selection. | [WASM bridge](hosts/web/bridge/src/lib.rs), [React host](hosts/web/src/react/host.tsx), [Web shell](hosts/web/src/react/shell.ts) |
-| Web styles | One stylesheet defines shared tokens and styles for the shell and Tertium controls. The generated theme stylesheet supplies app token values. | [Shared CSS](hosts/web/src/react/tertium.css), [Theme template](crates/tertium-cli/templates/web/theme.css.j2) |
+| Web styles | One stylesheet defines shared tokens and styles for the shell and Tertium controls. The generated theme stylesheet supplies app token values. | [Shared CSS](hosts/web/src/react/tertium.css), [Theme template](crates/tertium-compiler/templates/web/theme.css.j2) |
 
 `ttm` checks for a matched Tertium release at build time. The app, bridge, and host ship together without a runtime session version. Web and Swift use the same Rust session codec and pinned A2UI 1.0 messages.
 

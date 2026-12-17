@@ -3,9 +3,11 @@ name = "tertium"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+description = "Typed page controllers for Tertium apps."
+repository.workspace = true
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-tertium-macros = { path = "../tertium-macros" }
-tertium-session = { path = "../tertium-session" }
+tertium-macros = { path = "../tertium-macros", version = "0.1" }
+tertium-session = { path = "../tertium-session", version = "0.1" }

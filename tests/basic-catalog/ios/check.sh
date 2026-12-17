@@ -7,7 +7,7 @@ root=$(cd "$here/../../.." && pwd)
 out=$(mktemp -d /tmp/tertium-catalog.XXXXXXXX)
 echo "Test artifacts: $out"
 cd "$root"
-cargo build -p tertium-cli --bin ttm
+cargo build -p tertium-compiler --bin ttm
 ttm="$root/target/debug/ttm"
 cd "$out"
 "$ttm" new app

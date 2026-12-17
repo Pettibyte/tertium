@@ -21,7 +21,7 @@ if [[ -e "$results/WeatherIOS.xcresult" ]]; then
     exit 2
 fi
 cd "$root"
-cargo build --locked -p tertium-cli --target-dir "$root/target"
+cargo build --locked -p tertium-compiler --target-dir "$root/target"
 cli="$root/target/debug/ttm"
 
 # Build and install the Weather app. The Apple identifier is a placeholder

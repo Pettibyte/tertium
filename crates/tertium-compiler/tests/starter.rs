@@ -33,7 +33,7 @@ fn cli(cwd: &std::path::Path, args: &[&str]) -> Output {
 fn starter_checks_and_rejects_a_bad_binding() {
     let parent_name = if cfg!(windows) { "test" } else { "\"test\"" };
     let parent = Scratch(
-        std::env::temp_dir().join(format!("tertium-cli-{parent_name}-{}", std::process::id())),
+        std::env::temp_dir().join(format!("tertium-compiler-{parent_name}-{}", std::process::id())),
     );
     fs::create_dir(&parent.0).unwrap();
     success(cli(&parent.0, &["new", "example"]));
