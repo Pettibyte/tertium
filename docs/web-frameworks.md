@@ -7,7 +7,7 @@ nav_order: 160
 
 The Tertium Web host renders A2UI screens with a renderer of your choice: React, Angular, or Lit. The `ttm` CLI scaffolds a project for the framework that you select. Your screens, page controllers, and `tertium.json` manifest stay the same in all three projects.
 
-> This guide describes planned features. The package names are drafts. The current Web workflow uses React only. See [Getting started](getting-started.md) for the draft developer experience.
+> This guide describes planned features. The package names are drafts. The current Web workflow uses React only; see [Getting started](getting-started.md).
 
 ## How the Web host is layered
 
