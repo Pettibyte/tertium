@@ -8,16 +8,16 @@ Pre-alpha. Tertium works! The weather sample is a legitimate application that hi
 
 ### Next Steps 
 - Android blocked on A2UI 1.0.0 release (currently at 1.0.0-alpha03 as of December 2026).
-- User-facing docs (docs/user) are mostly draft (I wrote them before the framework to guide build, and they need updating). 
+- User-facing docs (docs/) are mostly draft (I wrote them before the framework to guide build, and they need updating). 
 - Need to publish the crate so consumers don't need to clone this repo. 
 - Theme/styling needs work (limited to light/dark, primary and secondary colors). 
 
 ## Start here
 
-1. Read [Tertium v1 design](docs/Tertium-Design.md) for scope and release criteria.
-2. Read [Getting started](docs/user/getting-started.md) and [Create your first page](docs/user/pages.md) for the proposed developer experience. The [user guides](docs/user/) describe draft CLI commands and APIs, not features you can use today.
-3. Read [The session boundary](docs/Multi-Language.md#the-boundary-a-session-contract-not-a-shared-abi) for the split between Rust and the host. Tertium v1 supports only Rust for app logic. Prototype references in that document are historical.
-4. Read the [v1 development plan](docs/Plan.md) for the build sequence and release checks. The [Weather sample](samples/weather/README.md) is the reference application: one Rust app and shared A2UI screens on Web and iOS.
+1. Read [Tertium v1 design](specs/Tertium-Design.md) for scope and release criteria.
+2. Read [Getting started](docs/getting-started.md) and [Create your first page](docs/pages.md) for the proposed developer experience. The [user guides](docs/) describe draft CLI commands and APIs, not features you can use today.
+3. Read [The session boundary](specs/Multi-Language.md#the-boundary-a-session-contract-not-a-shared-abi) for the split between Rust and the host. Tertium v1 supports only Rust for app logic. Prototype references in that document are historical.
+4. Read the [v1 development plan](specs/Plan.md) for the build sequence and release checks. The [Weather sample](samples/weather/README.md) is the reference application: one Rust app and shared A2UI screens on Web and iOS.
 
 ## High Level Architecture
 
@@ -49,7 +49,7 @@ A2UI provides validation, accessibility, and a standard control library.
 From the Tertium checkout, install the development CLI and create a counter app outside the repository. Use the [devcontainer](.devcontainer/README.md) for Web development or a Mac with Xcode for iOS. The generated project references your local checkout.
 
 ```sh
-cargo install --locked --path crates/tertium-cli
+cargo install --locked --path crates/tertium-compiler
 mkdir -p /tmp/tertium-apps
 cd /tmp/tertium-apps
 ttm new hello-world

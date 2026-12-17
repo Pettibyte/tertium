@@ -53,7 +53,7 @@ Today `crates/tertium-session/src/lib.rs:34,151–153` compares the supplied num
 
 1. Check the resolved Tertium crates against the CLI release at build time. Use the same checkout for development path dependencies. Reject mixed sources or releases before packaging.
 2. Regenerate host sources and headers on upgrades. Relink native libraries. Publish Web JS and WASM as one immutable, content-addressed asset set. Switch the HTML entry last. Keep old assets available to existing tabs.
-3. Remove `APP_SESSION_VERSION`, `VersionMismatch`, and all `open(version)` arguments. Update `crates/tertium-cli/src/generate.rs:262–280`, the Web template, Swift, C header, bridges, and sample calls together.
+3. Remove `APP_SESSION_VERSION`, `VersionMismatch`, and all `open(version)` arguments. Update `crates/tertium-compiler/src/generate.rs:262–280`, the Web template, Swift, C header, bridges, and sample calls together.
 4. Replace mismatch unit tests with mixed-build rejection and clean upgrade tests. Test a stale Web tab across deployment. Do not offer independent host upgrades. Revisit negotiation only for independently distributed hosts.
 
 Keep the upstream A2UI version `1.0`, schema pins, and renderer versions. Session IDs identify running instances, not releases. Sequence numbers detect ordering faults, not versions.
@@ -141,7 +141,7 @@ Example: a user types a note, then submits a different action. Rust commits a ch
 | Current location | Proposed change |
 |---|---|
 | `samples/validation-form/src/lib.rs:24–40` | Convert the form to a generated project with one `/` route. Keep the exact upstream intake fixtures separately. |
-| `crates/tertium-cli/templates/starter/app/index.t.rs:1–18` | Use the same typed form as the sample. Test the starter as an external app. |
+| `crates/tertium-compiler/templates/starter/app/index.t.rs:1–18` | Use the same typed form as the sample. Test the starter as an external app. |
 | `crates/tertium-macros/src/lib.rs:190–465` | Require a model and explicit access. Generate one factory and one typed action adapter. Treat `load` and `access` as hooks, not renderer actions. |
 | `crates/tertium-session/src/lib.rs:118–242`, `page.rs:495–519,571–588,643–681` | Remove the direct handler map, `dispatch(Action)`, and legacy reopen path. Keep an explicit closed state after removing the map. |
 | `hosts/web/bridge/src/lib.rs:34–80`, `hosts/ios/bridge/src/lib.rs:38–96` | Remove legacy dispatch, recovery, and reopen exports. Update `hosts/ios/bridge/tertium_ios.h` and `hosts/ios/Sources/NativeSession.swift:23–39` together. |
@@ -159,10 +159,10 @@ Allow ordinary `fn` and `async fn` controller methods. Both receive a typed cont
 
 **Keep the Rust compiler.** It resolves aliases, imported models, derives, and nested types. A source parser duplicates that work and misses valid Rust. The helper runs application code. Treat `ttm check` as a trusted build, not a sandbox for arbitrary projects.
 
-1. Split `crates/tertium-cli/src/generate.rs:74–159,235–294` into stable `.tertium/pages.rs` and target-only `.tertium/registry.rs`. Keep generated destinations at `generate.rs:162–233`.
+1. Split `crates/tertium-compiler/src/generate.rs:74–159,235–294` into stable `.tertium/pages.rs` and target-only `.tertium/registry.rs`. Keep generated destinations at `generate.rs:162–233`.
 2. Include `registry.rs` only for WASM and native UI builds. The host metadata executable must compile from a clean directory without this file.
 3. Keep one small `tertium-contract` binary. Emit a map keyed by route pattern. Return types and handler signatures, not sample values. Never construct `App`, run `load`, or read storage for metadata.
-4. At `crates/tertium-cli/src/main.rs:71–122`, reject missing, extra, or duplicate keys. Match by pattern instead of `zip`. Report the controller, screen, component, and expected type.
+4. At `crates/tertium-compiler/src/main.rs:71–122`, reject missing, extra, or duplicate keys. Match by pattern instead of `zip`. Report the controller, screen, component, and expected type.
 5. Write generated files only when bytes change. Let Cargo manage Rust dependencies. Do not add a persistent contract cache or a daemon.
 6. In `main.rs:134–241`, reuse contracts in memory for screen-only edits. Recheck each affected screen. If action sources change, rebuild registration. If only text changes, refresh the document without Cargo. Keep the last valid preview on error.
 
@@ -226,7 +226,7 @@ No framework choice or server deliverable is required for the UI refactor. Revis
 
 ## 4.1 Typed reads and updates
 
-**Problem.** Named, typed destinations already exist at `crates/tertium-cli/src/generate.rs:162–233`. The missing guarantee is different: `ActionContext<Model>` accepts arbitrary paths and JSON at `crates/tertium/src/context.rs:9–42`.
+**Problem.** Named, typed destinations already exist at `crates/tertium-compiler/src/generate.rs:162–233`. The missing guarantee is different: `ActionContext<Model>` accepts arbitrary paths and JSON at `crates/tertium/src/context.rs:9–42`.
 
 Keep route generation. Replace the public `read(path)`, `patch(path, Value)`, and `update(Vec<...>)` APIs. Do not expose a raw patch escape hatch in the first typed API.
 
@@ -410,7 +410,7 @@ Move the shared `Grid` shape from `samples/portfolio/src/portfolio.rs:30–58` i
 2. For a Rust package, generate a standard `catalog.json` under `.tertium/catalogs/` and private type descriptors in the helper output. Emit `$id`, `catalogId`, `protocolVersion`, `components`, and required definitions. Validate against the pinned A2UI catalog schema. Bundle the generated catalog for each renderer. Never ask authors to edit the outputs. Keep the old Tertium catalog as a compatibility fixture until generated schemas pass the same screens and rejection tests.
 3. For both kinds of catalog, resolve local `$ref` targets with cycle guards. Walk `allOf`, object properties, and array items. Use the schema validator to select applicable alternatives. Recognize canonical A2UI roles by resolved URI, not property names. Preserve the role before expanding a reference. See `vendor/a2ui/specification/v1_0/json/common_types.json:7,78–112,156–209,302`. Use `ComponentId` and `ChildList` for edges, `Dynamic*` for value types, and `Action` for handler context. For repeated templates, check relative paths against the item type. Never guess a binding type from example data.
 4. Merge extra Rust descriptors only where the standard schema lacks semantics. Replace `Action::GridRow` with generic event payload checking. Reject missing or ambiguous type information for a used binding or event. Identify package, component, and property. Keep structural schema validation separate from model checks and renderer availability. Remove fixed catalog insertion in `schema.rs`. Reject conflicting IDs and missing target implementations. Resolve renderer entries relative to their package. No Basic sidecar or handwritten JSON schema is required.
-5. Replace the fixed Web copy list in `crates/tertium-cli/src/generate.rs:342–352` with package entry generation. Keep the generic host files. Remove the iOS rejection at `generate/ios.rs:18` only after Swift registration works.
+5. Replace the fixed Web copy list in `crates/tertium-compiler/src/generate.rs:342–352` with package entry generation. Keep the generic host files. Remove the iOS rejection at `generate/ios.rs:18` only after Swift registration works.
 6. For Swift, generate one registry source and include declared local Swift sources in the generated target. Bind each entry to the upstream catalog factory contract. Replace special row callbacks in `hosts/ios/Sources/GeneratedApp.swift:20–24,151–160` with a generic action sink carrying source, name, and typed payload at the adapter boundary.
 
 **Basic proof:** Run `TextField`, `ChoicePicker`, nested `ChildList`, and button payload fixtures through the generic walker. Rename a control in a synthetic catalog without changing its property schema. Its binding checks must remain identical. Keep renderer support checks separate from this synthetic test.

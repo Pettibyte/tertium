@@ -4,7 +4,8 @@ A write-once, run-anywhere UI framework, using A2UI renderers on a broad array o
 ## Critical Documents
 
 - `docs/Tertium-Design.md` - describes the framework we are actively building. 
-- `docs/user/*` - draft user-facing documentation; what we build should bring this to life.
+- `docs/*` - draft user-facing documentation; what we build should bring this to life.
+- `specs/*` - mostly historical artifacts of things we've built along the way.
 
 ## Code Style
 

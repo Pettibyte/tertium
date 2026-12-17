@@ -128,7 +128,7 @@ On a gap, duplicate batch, or bridge, history, or renderer failure, disable acti
 
 ### 2. Page instances and async handlers
 
-**Code and dependencies.** Build on step 1 in `tertium-session`, the `tertium` API, `tertium-macros`, `tertium-compiler/src/screen.rs`, and `tertium-cli/src/generate.rs`. Generate one factory per route for synchronous and async actions and optional hooks. Each session owns one app. Each page owns its typed model and private state.
+**Code and dependencies.** Build on step 1 in `tertium-session`, the `tertium` API, `tertium-macros`, `tertium-compiler/src/screen.rs`, and `tertium-compiler/src/generate.rs`. Generate one factory per route for synchronous and async actions and optional hooks. Each session owns one app. Each page owns its typed model and private state.
 
 Each app session has its own ID. Each page open allocates a new instance ID, even for the same route and A2UI surface ID. Initialize each model once with `Default`. Reject `createSurface.dataModel` in app screens. Keep generated registration and the checked preview screen compatible. Release builds still use bundled screens.
 
@@ -150,7 +150,7 @@ The list shows loading, populated, empty, and retry states. Allow one list reque
 
 ### 4. Foreground return and view recreation
 
-**Code and dependencies.** Build on steps 1 and 2 in `host.tsx` and the bootstrap in `tertium-cli/src/generate.rs`. Split view detach from session close and WASM `free()`. Keep the session and renderer model alive outside the React view. Use initial `document.visibilityState` and deduplicated `visibilitychange` transitions. Startup sets the baseline without a callback.
+**Code and dependencies.** Build on steps 1 and 2 in `host.tsx` and the bootstrap in `tertium-compiler/src/generate.rs`. Split view detach from session close and WASM `free()`. Keep the session and renderer model alive outside the React view. Use initial `document.visibilityState` and deduplicated `visibilitychange` transitions. Startup sets the baseline without a callback.
 
 **Required before Milestone 3 closes:** Check the typed app lifecycle hook and the attached page’s optional `foreground` hook. The app hook runs first. Test one callback per actual transition and two independent sessions. Test a refresh on return without a second `load`, a repeated submission, or loss of a live draft. Test view recreation separately from process restart. Do not depend on a final callback. See [lifecycle checks](M1-M5-improvements.md#45-application-lifecycle).
 
@@ -188,15 +188,15 @@ Android remains blocked at the A2UI parser. See the [iOS status log](iOS-Status.
 
 ### 1. Extract starter and Web files
 
-**Code and dependencies.** Start with `starter` and `web` in `crates/tertium-cli/src/generate.rs`. This step does not depend on routing. Move static files out of Rust strings. Copy them unchanged. Use MiniJinja only for text that needs substitutions or branches. Use `quote!` for generated Rust and `serde_json` for generated JSON. Do not add a shared template system.
+**Code and dependencies.** Start with `starter` and `web` in `crates/tertium-compiler/src/generate.rs`. This step does not depend on routing. Move static files out of Rust strings. Copy them unchanged. Use MiniJinja only for text that needs substitutions or branches. Use `quote!` for generated Rust and `serde_json` for generated JSON. Do not add a shared template system.
 
-**Rust checks.** Extend `crates/tertium-cli/tests/starter.rs`. Generate a starter outside the checkout and run `ttm check`. Check that the extracted files land at the expected paths and that substituted values survive quoting.
+**Rust checks.** Extend `crates/tertium-compiler/tests/starter.rs`. Generate a starter outside the checkout and run `ttm check`. Check that the extracted files land at the expected paths and that substituted values survive quoting.
 
 **Browser checks.** Run `ttm build web` and `ttm dev web` on the generated starter. Use `hosts/web/tests/generated-app.mjs` to check form submission and preview refresh before the routing changes.
 
 ### 2. Generate typed destinations and match URLs
 
-**Code and dependencies.** Extend discovery in `tertium-compiler/src/project.rs` and route generation in `tertium-cli/src/generate.rs`. Reuse the discovered patterns and their checked parameters. Keep the existing validation for flat drawer entries in manifest order. Reject entries that name missing pages or need path parameters.
+**Code and dependencies.** Extend discovery in `tertium-compiler/src/project.rs` and route generation in `tertium-compiler/src/generate.rs`. Reuse the discovered patterns and their checked parameters. Keep the existing validation for flat drawer entries in manifest order. Reject entries that name missing pages or need path parameters.
 
 Generate one named argument struct per parameterized route. A controller can call `ctx.navigate(routes::ApprovalDetail { request_id })` without writing a URL. Generate a distinct Rust type for each path parameter, such as `ApprovalDetailRequestId`. It wraps one decoded segment. It does not prove that the record exists or grant access. The app converts raw action input at the route boundary. The same argument struct supplies the typed parameters to `load` and to the page's access hook. Routes without parameters need only a unit struct.
 
@@ -220,7 +220,7 @@ Reuse page invalidation from Milestone 3. Close the old page before canceling it
 
 ### 4. Guard route entry and resume after sign-in
 
-**Code and dependencies.** Use steps 2 and 3 in `tertium/src/lib.rs`, `tertium/src/context.rs`, `tertium-macros/src/lib.rs`, and `tertium-cli/src/generate.rs`. Enforce access in the session before page creation. Keep `PageAccess::Public` and `PageAccess::Authenticated`. Add a synchronous Rust hook for authenticated routes. The hook gets typed destination arguments and reads app-owned session state. It returns `Allow`, `SignInRequired`, or `Forbidden`. Require one public sign-in page and a hook when an app declares protected routes. Reject duplicate sign-in markers.
+**Code and dependencies.** Use steps 2 and 3 in `tertium/src/lib.rs`, `tertium/src/context.rs`, `tertium-macros/src/lib.rs`, and `tertium-compiler/src/generate.rs`. Enforce access in the session before page creation. Keep `PageAccess::Public` and `PageAccess::Authenticated`. Add a synchronous Rust hook for authenticated routes. The hook gets typed destination arguments and reads app-owned session state. It returns `Allow`, `SignInRequired`, or `Forbidden`. Require one public sign-in page and a hook when an app declares protected routes. Reject duplicate sign-in markers.
 
 Check access on every route entry, including history traversal. Do not check again before each A2UI action. The app owns session freshness and its business authorization. Its backend still authorizes record access and changes. Tertium does not supply a `CurrentUser` type or store credentials. The sign-in handler can await the app verifier, update app state, and call `resume_after_sign_in` with a typed fallback.
 
@@ -232,7 +232,7 @@ Keep one pending destination in memory. For `SignInRequired` on a push, push sig
 
 ### 5. Resolve startup, app-saved routes, and Web links
 
-**Code and dependencies.** Use the matcher, session entry path, and access checks from steps 2–4. Extend the generated bootstrap and preview in `tertium-cli/src/generate.rs` and `src/main.rs`. Extend the Web adapter and reuse the storage request path in `tertium/src/context.rs` and `hosts/web/src/requests.ts`.
+**Code and dependencies.** Use the matcher, session entry path, and access checks from steps 2–4. Extend the generated bootstrap and preview in `tertium-compiler/src/generate.rs` and `src/main.rs`. Extend the Web adapter and reuse the storage request path in `tertium/src/context.rs` and `hosts/web/src/requests.ts`.
 
 Resolve startup in this order: explicit incoming URL, one optional app-supplied saved destination, then `/`. On Web, a direct visit to a non-root path is explicit. Treat a fresh visit to `/` as the landing page unless the host has explicit route intent. An explicit unknown URL shows not found and does not fall through to a saved route. Treat an invalid saved destination as absent. Do not fall through after access denies a valid destination.
 
@@ -248,7 +248,7 @@ Keep preview overrides keyed by route. A checked screen-only edit refreshes prev
 
 ### 6. Generate mobile link files and check platform handoff
 
-**Code and dependencies.** This step follows steps 2–5 and the native renderer and host gates. Extend the project manifest in `tertium-compiler/src/project.rs` and the native project generation that will follow `tertium-cli/src/generate.rs`. Reuse `links.origin`, `android.applicationId`, and `ios.bundleId`. Accept the Android signing certificate fingerprint and Apple application identifier from the app team. Do not put signing secrets in the manifest.
+**Code and dependencies.** This step follows steps 2–5 and the native renderer and host gates. Extend the project manifest in `tertium-compiler/src/project.rs` and the native project generation that will follow `tertium-compiler/src/generate.rs`. Reuse `links.origin`, `android.applicationId`, and `ios.bundleId`. Accept the Android signing certificate fingerprint and Apple application identifier from the app team. Do not put signing secrets in the manifest.
 
 Generate the Android intent filter and `assetlinks.json`. Generate the Apple Associated Domains entitlement and `apple-app-site-association`. The app team publishes both files under `/.well-known/` on its HTTPS origin. Feed cold and warm Android intents and iOS Universal Links into the same route entry path. Each native host owns its own stack and Back behavior. Keep the shared screens unchanged.
 
@@ -276,7 +276,7 @@ Android remains blocked at the A2UI parser. See the [iOS status log](iOS-Status.
 
 ### 1. Check catalog support and generate registration
 
-**Code and dependencies.** Start from the Milestone 4 `check`, `build`, and `dev` paths in `crates/tertium-cli/src/main.rs` and `generate.rs`. Extend `crates/tertium-compiler/src/project.rs`, `schema.rs`, and `screen.rs`. Extend `crates/tertium-cli/templates/web/app.ts.j2` and `hosts/web/src/react/host.tsx`. Use `visibility.tsx` as the first catalog implementation to register through the new path.
+**Code and dependencies.** Start from the Milestone 4 `check`, `build`, and `dev` paths in `crates/tertium-compiler/src/main.rs` and `generate.rs`. Extend `crates/tertium-compiler/src/project.rs`, `schema.rs`, and `screen.rs`. Extend `crates/tertium-compiler/templates/web/app.ts.j2` and `hosts/web/src/react/host.tsx`. Use `visibility.tsx` as the first catalog implementation to register through the new path.
 
 Read the pinned Basic Catalog directly. Collect explicit Rust catalog exports through the page contract helper. Each `#[derive(Control)]` declaration defines properties, binding types, event payloads, and renderer entries. Generate custom A2UI catalogs and target registration. Resolve references locally and retain the `catalogId` and `@catalogId` rules.
 
@@ -284,7 +284,7 @@ Replace the hard-coded support list in `screen.rs` with a manifest for each pinn
 
 Keep schema checks, support checks, and Rust type checks separate. Walk schema references, properties, and arrays without control-name branches. Use Rust descriptors for binding targets and event payloads that the schema cannot express. Do not duplicate types in the manifest. Use one checked action-source list for both validation and generated dispatch. A catalog or implementation edit can require a preview restart. Screen-only changes retain the existing preview rules.
 
-**Rust checks.** Extend `crates/tertium-compiler/tests/discovery.rs`, `screens.rs`, and `crates/tertium-cli/tests/starter.rs`. Check local package resolution, duplicate registrations, and catalog IDs that use the same component name. Reject missing implementations, unknown registrations, wrong binding types, and wrong action arguments. Check generated imports for an app outside the checkout without building WASM.
+**Rust checks.** Extend `crates/tertium-compiler/tests/discovery.rs`, `screens.rs`, and `crates/tertium-compiler/tests/starter.rs`. Check local package resolution, duplicate registrations, and catalog IDs that use the same component name. Reject missing implementations, unknown registrations, wrong binding types, and wrong action arguments. Check generated imports for an app outside the checkout without building WASM.
 
 **Browser checks.** Extend the generated build harness in `hosts/web/tests/generated-app.mjs`. Compare the supported manifest entries with the actual catalog registrations from the pinned renderer. Build an external app with the `Rating` package and no generated project edits. Prove that the control resolves a binding, dispatches to the intended Rust action, and shows the returned patch. Keep the `VisibilityContainer` tests as regressions.
 

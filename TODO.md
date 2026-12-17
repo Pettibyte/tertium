@@ -8,5 +8,7 @@
 
 - [ ] Design and validate portable localization beyond the existing `languageTag` mechanism (deferred from Weather, G11). Expose ordered device language preferences. Define locale negotiation, regional fallbacks, typed translation keys, missing-message checks, and plural rules. Evaluate Fluent and ICU4X, including WASM size and native integration. Test localized number and coordinate input, dates, time zones, units, accessibility, and runtime language changes across hosts. Verify English and Spanish regional variants before adopting a framework API.
 
+- [ ] Distribute OS hosts as versioned packages instead of path dependencies. Publish `tertium-web-bridge` and `tertium-ios-bridge` to crates.io, package the Swift shell through SwiftPM, and package the React web shell through npm (or bundle it in `ttm` as a v0.x shortcut). Flip the starter template from path deps to versioned deps so generated apps consume published host runtimes, and keep `ttm` generating only app-specific glue. Defer until the framework is more mature.
+
 - [ ] does our json parser support jsonc? Both A2UI pages and `tertium.json`. Can .t.json interchange with .t.jsonc?
 - [ ] Session Faults -- failure is hard, effectively restarting the app. Need to see how this works in practice and if it is likely to happen.
