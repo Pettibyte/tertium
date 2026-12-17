@@ -1,3 +1,9 @@
+---
+title: "Return JSON from a route"
+nav_order: 80
+published: false
+---
+
 # Return JSON from a route
 
 A Tertium route can return data instead of a screen. This tutorial adds two endpoints: a public clock and a protected route that returns the signed-in username.

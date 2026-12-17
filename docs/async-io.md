@@ -1,3 +1,8 @@
+---
+title: "Use async libraries and HTTP"
+nav_order: 100
+---
+
 # Use async libraries and HTTP
 
 You can call async Rust libraries from a page controller. Tertium polls the page future and supplies a Rust `Waker`. Your app supplies the library and any I/O runtime it needs.
@@ -61,4 +66,4 @@ Tertium drops the page's futures when it replaces the page or closes the session
 
 ## Working example
 
-The [Weather sample](../../samples/weather/src/nws.rs) uses this shape on both targets: native builds spawn the request on a shared Tokio runtime, and the browser build awaits fetch directly. Its [offline session tests](../../samples/weather/src/test_server.rs) answer NWS paths from a local fixture server, so real `reqwest` requests wake a real Tertium session without network access.
+The [Weather sample](https://github.com/Pettibyte/tertium/blob/main/samples/weather/src/nws.rs) uses this shape on both targets: native builds spawn the request on a shared Tokio runtime, and the browser build awaits fetch directly. Its [offline session tests](https://github.com/Pettibyte/tertium/blob/main/samples/weather/src/test_server.rs) answer NWS paths from a local fixture server, so real `reqwest` requests wake a real Tertium session without network access.

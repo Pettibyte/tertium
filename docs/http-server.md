@@ -1,8 +1,14 @@
+---
+title: "Run an optional HTTP server"
+nav_order: 70
+published: false
+---
+
 # Run an optional HTTP server
 
 You can add an HTTP server to a Tertium app without changing how its screens run. The server is a separate native Rust executable. It needs neither WASM nor an A2UI renderer.
 
-> This guide describes a proposed server target. The server build and endpoint attributes are not implemented yet.
+> This guide describes a proposed server target. The server build and endpoint attributes are not implemented yet and may never be.
 
 ## What runs where
 

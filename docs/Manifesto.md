@@ -1,3 +1,8 @@
+---
+title: "Manifesto"
+nav_order: 170
+---
+
 # The Third Way: Write Once, Run Everywhere
 
 ## The Current Choices

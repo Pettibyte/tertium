@@ -1,8 +1,13 @@
+---
+title: "Build and deploy"
+nav_order: 60
+---
+
 # Build and deploy
 
 Use one Tertium project to build a Web app, an Android app, and an iOS app. If your project has HTTP endpoints, build the server separately.
 
-> See the [README](../../README.md#hello-world-example) for current Web and iOS Simulator commands. The signed native release and server commands in this guide are planned.
+> See the [README](https://github.com/Pettibyte/tertium/blob/main/README.md#hello-world-example) for current Web and iOS Simulator commands. The Android build, the signed iOS release, and the server commands in this guide are planned.
 
 ## Check and preview your app
 
@@ -10,11 +15,14 @@ From the project root, run these commands in the devcontainer:
 
 ```console
 $ ttm check
-Checked 3 screens and 2 HTTP endpoints
+Checked 3 screen(s)
 
 $ ttm dev web
-Web preview: http://localhost:3000
-Watching app/ for screen changes
+...
+  VITE v7.3.8  ready in 99 ms
+
+  ➜  Local:   http://localhost:3000/
+  ➜  Network: http://172.16.0.4:3000/
 ```
 
 `check` validates screen definitions, Rust bindings, route conflicts, and access declarations. The Web preview refreshes after you change a `.t.json` file. Rebuild the native apps to check their layout and behavior. The Web preview does not start the optional HTTP server.
@@ -57,7 +65,14 @@ Android App Bundle: dist/android/my-app.aab
 
 Use `ttm build android` without `--release` to get a debug APK for testing. Supply Android release signing credentials through your build environment. Tertium generates the platform projects during the build. You can inspect them, but you do not edit them to release the app.
 
-On a Mac with Xcode and signing credentials, run:
+On a Mac with Xcode, `ttm build ios` builds the app for the iOS Simulator:
+
+```console
+$ ttm build ios
+iOS Simulator app: dist/ios/TertiumApp.app
+```
+
+For a signed release, run on a Mac with Xcode and signing credentials:
 
 ```console
 $ ttm build ios --release
@@ -92,10 +107,10 @@ Publish the contents of `dist/web/` to your static host. Serve `.wasm` files as 
 
 **Prefer a server rewrite.** For client routes such as `/locations/476062_-1223321`, serve `index.html` with HTTP 200 without redirecting the browser. Exclude assets, server endpoints, and `/.well-known/` from the rewrite.
 
-**GitHub Pages:** For a project site at `https://owner.github.io/tertium-ui/`, build with the repository path:
+**GitHub Pages:** For a project site at `https://owner.github.io/my-app/`, build with the repository path:
 
 ```sh
-TERTIUM_WEB_BASE=/tertium-ui/ ttm build web
+TERTIUM_WEB_BASE=/my-app/ ttm build web
 ```
 
 For a site at the domain root, omit `TERTIUM_WEB_BASE`. Include the generated `404.html` in the deployment. GitHub Pages serves this copy of the app at the requested URL when no file matches. The browser still receives HTTP 404, but the app can open the route. The deployment prefix applies to assets and browser history, not to Rust routes. Test a direct visit and a reload on a nested route.

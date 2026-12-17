@@ -1,3 +1,8 @@
+---
+title: "Lay out a page"
+nav_order: 130
+---
+
 # Lay out a page
 
 Start with the A2UI Basic Catalog. Tertium does not change standard controls. A `Row` stays horizontal, and a `Column` stays vertical. Use the same layout declaration on Web, Android, and iOS.

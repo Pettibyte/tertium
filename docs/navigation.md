@@ -1,8 +1,11 @@
+---
+title: "Navigation"
+nav_order: 40
+---
+
 # Navigation
 
 Use the drawer for top-level pages and typed navigation for links between pages. The same route can also open from an HTTPS link. See [Routing](routing.md) for how file names define routes.
-
-> The navigation API and link setup in this guide are proposed. The current prototype does not implement them.
 
 ## Add links to the drawer
 
@@ -44,16 +47,18 @@ Each call replaces the previous translations. Missing routes use their manifest 
 Use a generated route value instead of building a URL in Rust. For example, a row action can open an account detail page:
 
 ```rust
-use crate::routes::Route;
+use crate::routes;
 use tertium::ActionContext;
 
 // Inside the accounts page controller's impl block:
-fn open_account(ctx: &mut ActionContext, account_id: String) {
-    ctx.navigate(Route::AccountDetail { account_id });
+fn open_account(ctx: Ctx, account_id: String) {
+    if let Ok(id) = routes::AccountsDetailAccountId::try_from(account_id) {
+        ctx.navigate(routes::AccountsDetail { account_id: id });
+    }
 }
 ```
 
-In this example, the generated `AccountDetail` destination represents `/accounts/[accountId]`. The A2UI action is named `open_account` and passes the selected ID. The destination requires `account_id`, so a missing argument fails the Rust build. The account controller still checks whether the requested account exists and is available to the user.
+In this example, the generated `AccountsDetail` destination represents `/accounts/[accountId]`. The A2UI action is named `open_account` and passes the selected ID. The `account_id` field is a typed wrapper that accepts only a legal URL segment; the `try_from` above rejects anything else. The destination requires `account_id`, so a missing argument fails the Rust build. The account controller still checks whether the requested account exists and is available to the user.
 
 Ordinary navigation adds a page to the host’s navigation history. Back returns to the previous page. A redirect can replace the current destination instead. Tertium uses the host’s navigation stack or browser history rather than asking app code to maintain another stack.
 
@@ -72,8 +77,8 @@ The URL `https://my-app.example.com/accounts/acct-42` matches the same route as 
 ### Deploy the link configuration
 
 1. Configure the Web host to serve the app on direct visits to its routes. See [Build and deploy](build-and-deploy.md).
-2. Build the mobile apps with their real app IDs and signing configuration. Tertium generates the mobile link declarations and the association files for those builds.
-3. Publish `assetlinks.json` at `/.well-known/assetlinks.json` for Android App Links. Use the fingerprint of the certificate that signs the installed app.
+2. Build the iOS app with its real bundle ID and signing configuration. `ttm build ios` generates the signing entitlements and the `apple-app-site-association` file for that build.
+3. When the Android target ships, build it with its real application ID and publish `assetlinks.json` at `/.well-known/assetlinks.json` for Android App Links, using the fingerprint of the certificate that signs the installed app.
 4. Publish `apple-app-site-association` at `/.well-known/apple-app-site-association` for iOS Universal Links. Use the signed app’s associated domain and application identifier.
 
 The HTTPS link opens the installed app if the platform verifies the association and allows the handoff. Otherwise, it can open the same page in the browser. The manifest alone does not activate mobile links.

@@ -1,8 +1,13 @@
+---
+title: "Use device capabilities"
+nav_order: 90
+---
+
 # Use device capabilities
 
 Use the system API from Rust when a page needs something outside its UI. For example, a page can remember a filter without knowing whether it runs in a browser or on a phone.
 
-> This guide proposes the Tertium system API. Local key-value storage is in v1 scope. Location, file upload, and motion sensors are roadmap sketches, not available APIs.
+> Local key-value storage is implemented on Web and iOS. Location, file upload, and motion sensors are roadmap sketches, not available APIs.
 
 ## Save a preference
 
@@ -27,7 +32,7 @@ pub(crate) async fn reset_filter(system: &System) -> Result<(), StorageError> {
 }
 ```
 
-Tertium supplies `System` to the controller. The app does not create a browser or mobile adapter. The API uses Rust types for values and Serde to encode them as JSON. The app owns the meaning and version of each key.
+The controller gets `System` from its action context with `ctx.system()`. The app does not create a browser or mobile adapter. The API uses Rust types for values and Serde to encode them as JSON. The app owns the meaning and version of each key.
 
 | Operation | Result |
 | --- | --- |
@@ -47,7 +52,7 @@ V1 does not provide sync, cross-key transactions, or local queries. The app deci
 
 The Rust API turns each call into a typed host request. The generated host returns the result with the request ID. The controller’s future resumes with that result. The host can deliver the result while the controller waits. The controller must not block the UI thread. Tertium discards late results for a closed session.
 
-A first implementation can use namespaced browser storage on Web, an app-private store on Android, and an app-private store on iOS. The Rust API does not expose the underlying mechanism. The optional HTTP server does not have access to the client’s device storage.
+The Web host uses namespaced browser storage; the iOS host uses an app-private file store. There is no Android host yet. The Rust API does not expose the underlying mechanism. The optional HTTP server does not have access to the client’s device storage.
 
 ## Roadmap capabilities
 

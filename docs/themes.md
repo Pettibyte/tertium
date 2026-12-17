@@ -1,3 +1,8 @@
+---
+title: "Theme your app"
+nav_order: 120
+---
+
 # Theme your app
 
 Set a theme once for the app shell and its screens. Use the same tokens on Web, Android, and iOS. The controls keep their platform appearance. A token describes a role, not an exact visual match across platforms.
@@ -42,7 +47,7 @@ Choose the `primary` variant for the main action. For example, the [sign-in form
 
 | Renderer | Host integration | Limits to test |
 | --- | --- | --- |
-| **React, Lit, and Angular** | The A2UI Web renderers share the `@a2ui/web_core` Basic Catalog styles. The host sets `--a2ui-color-primary`, `--a2ui-color-on-primary`, `--a2ui-font-size` in `rem`, and `--a2ui-grid-base` on the theme container. The host uses system `color-scheme` or the `.a2ui-light` and `.a2ui-dark` classes. | Check that controls inherit the tokens. A component with its own size or spacing can keep its default. |
+| **React, Lit, and Angular** | The A2UI Web renderers share the `@a2ui/web_core` Basic Catalog styles. The generated stylesheet sets `--a2ui-color-primary` and `--a2ui-color-on-primary` for each forced mode and for the system `prefers-color-scheme`; `--a2ui-font-size` is computed in `rem` from `textScale`; spacing reads `--a2ui-grid-base` with a `0.5rem` default. The host selects the palette with a `data-tertium-mode` attribute and the CSS `color-scheme` property. | Check that controls inherit the tokens. A component with its own size or spacing can keep its default. |
 | **Android Jetpack Compose** | Wrap the Material 3 A2UI catalog host in `MaterialTheme`. Map the palette pair to the light or dark `ColorScheme`. Map text scale to Material `Typography` in `sp`. Apply density to shell spacing and to controls with spacing hooks. | Material 3 theme inheritance is not a guarantee that every widget reads every token. Confirm behavior and protocol support on the pinned AndroidX artifacts. |
 | **Apple SwiftUI** | Follow the system appearance or use `.preferredColorScheme` for a forced mode. Install a host-wide `.a2uiButtonStyle` to apply both brand colors. Use Dynamic Type scaling for the shell and spacing tokens for shell layout. | The default A2UI primary button uses white text. Tint alone does not apply `onPrimary`. Stock text and layout components can set their own fonts and spacing, so an outer modifier does not restyle them all. |
 | **Flutter (optional interoperability)** | Set the light and dark `ThemeData` and `ThemeMode` in the host. Map the pair to `ColorScheme.primary` and `onPrimary`, the scale to `TextTheme`, and density to shell spacing or `VisualDensity` where applicable. | Some Basic Catalog layouts set their own spacing. This mapping is not a commitment to ship Flutter as a Tertium target. |

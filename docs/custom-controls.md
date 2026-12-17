@@ -1,264 +1,191 @@
+---
+title: "Create a custom control"
+nav_order: 140
+---
+
 # Create a custom control
 
-Create a `DataGrid` that shows cards in a narrow space and a table in a wide space. The page declares the fields and row action once. Each renderer chooses the layout from the width available to the control, not from the device type.
+A custom control adds a new catalog entry without changing A2UI or replacing a standard control. The shipped workflow: declare the control in Rust with `#[derive(Control)]`, implement its Web and iOS renderers beside the declaration, and export the catalog from your app. The build registers the renderers and checks every use on a screen.
 
-> This tutorial sketches the Tertium extension API. The catalog and A2UI page show the wire format. Renderer registration and generated types are proposed, not implemented.
+The [rating-controls crate](https://github.com/Pettibyte/tertium/blob/main/crates/rating-controls) is the complete minimal example, and the shipped Tertium controls — `VisibilityContainer`, `DataGrid`, and `Sheet` — use the same pattern. This guide follows the rating control: a bound number with named submit actions.
 
-Use the Basic Catalog first. A custom control adds a new catalog entry without changing A2UI or replacing a standard control. This example uses an app-owned `DataGrid` to show the process. The same control can show holdings, an approval queue, or a task list. The planned Tertium `DataGrid` can use the same pattern.
+## 1. Declare the control
 
-## 1. Define the control contract
-
-Keep the catalog and renderer sources together. This tree shows the proposed layout for the renderer families in the [Tertium concept](../CONCEPT.md). Add only the implementations for the renderers your app targets.
+A control package is an ordinary Cargo crate. The declaration and both renderers live together:
 
 ```text
-controls/data-grid/
-├── catalog.json
-├── react/DataGrid.tsx
-├── lit/data-grid.ts
-├── angular/data-grid.component.ts
-├── compose/DataGrid.kt
-├── swiftui/DataGrid.swift
-├── flutter/data_grid.dart
-├── winui/DataGrid.xaml
-├── winui/DataGrid.xaml.cs
-└── gtk4/data_grid.rs
+rating-controls/
+├── Cargo.toml
+├── src/lib.rs      # the control declaration
+├── rating.tsx      # Web renderer
+├── Rating.swift    # SwiftUI renderer
+└── tests/package.rs
 ```
 
-This guide shows code for React, Compose, and SwiftUI. Lit and Angular are alternate Web renderers. SwiftUI can share an implementation across Apple targets. Flutter is an interoperability option, and WinUI 3 and GTK4 are planned desktop renderers. The tree does not imply current support.
+Declare the control in Rust. Field types describe the wire contract:
 
-Create `controls/data-grid/catalog.json` using the [A2UI v1.0 catalog definition schema](https://a2ui.org/specification/v1.0/schemas/#catalog_definition.json). This is the standard A2UI format, not a Tertium-specific format:
+```rust
+//! Independent catalog for the generated-app tests. Neither host knows its name.
 
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/catalogs/data-grid/v1/catalog.json",
-  "catalogId": "https://example.com/catalogs/data-grid/v1/catalog.json",
-  "protocolVersion": "1.0",
-  "components": {
-    "DataGrid": {
-      "type": "object",
-      "properties": {
-        "component": { "const": "DataGrid" },
-        "data": { "$ref": "common_types.json#/$defs/DataBinding" },
-        "openEvent": { "type": "string", "minLength": 1 }
-      },
-      "required": ["component", "data", "openEvent"]
-    }
-  },
-  "$defs": {
-    "anyComponent": { "oneOf": [{ "$ref": "#/components/DataGrid" }] },
-    "anyFunction": { "not": {} }
-  }
+use tertium::PageModel;
+use tertium_controls::{Binding, Control, NamedAction};
+
+#[allow(dead_code)]
+#[derive(PageModel)]
+struct Rated {
+    value: f64,
 }
+
+#[allow(dead_code)]
+#[derive(Control)]
+#[control(web = "rating.tsx", ios = "Rating.swift")]
+struct Rating {
+    value: Binding<f64>,
+    actions: Vec<NamedAction<Rated>>,
+}
+
+tertium_controls::catalog!("https://example.org/rating/catalog.json", [Rating]);
 ```
 
-The catalog ID identifies the contract. The renderer does not download it from that URL. This minimal schema checks that `data` is a binding. It does not check the shape of the value at that path. Tertium needs a typed binding contract for that check:
-
-| Resolved value | Contract |
+| Field type | Meaning |
 | --- | --- |
-| `data` | A title, an ordered list of columns, and a list of rows. |
-| Column | A stable `id`, a localized `label`, and a `summary` flag for cards. |
-| Row | A stable `id`, a localized `openLabel`, and `cells` keyed by column ID. |
-| `openEvent` | The page action to dispatch with `{ "rowId": "…" }` when a user opens a row. |
+| `Binding<T>` | A required data path that resolves to `T`. |
+| `Dynamic<T>` | A literal, a binding, or a function result of the A2UI dynamic type. |
+| `NamedAction<T>` | A named renderer action with a dynamic label and a typed event payload. |
+| `ComponentId` | A reference to a single child component. |
+| `ChildList` | A list of child IDs or a repeated template. |
 
-Treat the table and card layouts as views of the same data. Rust supplies the data and handles the action. The renderer does not load records or decide where the action navigates.
-
-## 2. Reference the control on a page
-
-Create `app/holdings.t.json`:
+The derive builds the A2UI schema and the compiler metadata from the same declaration. The generated schema for this control is:
 
 ```json
 {
-  "version": "1.0",
-  "createSurface": {
-    "surfaceId": "holdings",
-    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-    "components": [
-      { "id": "root", "component": "Column", "children": ["holdings_grid"] },
-      {
-        "id": "holdings_grid",
-        "component": "DataGrid",
-        "@catalogId": "https://example.com/catalogs/data-grid/v1/catalog.json",
-        "data": { "@path": "/holdings" },
-        "openEvent": "open_holding"
-      }
-    ],
-    "dataModel": {
-      "holdings": {
-        "title": "Holdings",
-        "columns": [
-          { "id": "name", "label": "Holding", "summary": true },
-          { "id": "value", "label": "Current value", "summary": true },
-          { "id": "cost", "label": "Cost basis", "summary": false }
-        ],
-        "rows": [
-          {
-            "id": "fund_42",
-            "openLabel": "Open Index Fund",
-            "cells": { "name": "Index Fund", "value": "$1,240.00", "cost": "$1,000.00" }
-          }
-        ]
-      }
-    }
+  "type": "object",
+  "required": ["component", "value", "actions"],
+  "properties": {
+    "component": { "const": "Rating" },
+    "value": { "$ref": "common_types.json#/$defs/DataBinding" },
+    "actions": { "type": "array", "items": { "$ref": "#/$defs/NamedAction" } }
   }
 }
 ```
 
-`@catalogId` selects the custom `DataGrid`. The `Column` still comes from the Basic Catalog. Replace the sample data with values from your controller when you connect a real data source. Put an `open_holding` action method that takes `row_id: String` in `app/holdings.t.rs`. The action adapter maps the JSON key `rowId` to the Rust argument `row_id`. Declare the page access policy as in [Routing](routing.md).
+Renderer paths are relative to the declaring package, and every target your app builds needs an entry. A control without an iOS Swift implementation fails the iOS build. The crate needs no JavaScript or Swift build settings of its own: the renderers import the packages the generated host provides.
 
-## 3. Implement the views
+## 2. Add the package to your app
 
-The examples start after the renderer adapter resolves the `data` binding. `GridData` represents the typed values in the table above. The adapter supplies `onOpen`, which emits the named A2UI event with the row ID. A width of 640 is an example threshold in each platform’s logical units.
+Add the crate as a dependency, and return its catalog from the app root. The starter's `catalogs()` returns an empty list; replace it:
 
-### React
+```toml
+[dependencies]
+rating-controls = { path = "../rating-controls" }
+```
 
-Render a semantic HTML table at wide widths. At narrow widths, show summary cards. The adapter supplies `width` in CSS pixels from a container measurement, such as a `ResizeObserver` on the grid wrapper.
+```rust
+/// Additional packages beyond the standard controls.
+pub fn catalogs() -> Vec<tertium::Value> {
+    vec![rating_controls::catalog()]
+}
+```
+
+## 3. Reference the control on a page
+
+The screen selects the control's catalog and binds the declared properties. The `@catalogId` picks the custom control; every other component on the surface can still come from the Basic Catalog:
+
+```json
+{
+  "id": "rating",
+  "component": "Rating",
+  "@catalogId": "https://example.org/rating/catalog.json",
+  "value": { "@path": "/rating" },
+  "actions": [
+    { "name": "set_zero", "label": "Reset" }
+  ]
+}
+```
+
+Each action name the screen declares must exist as a Rust page method with a matching payload. The rating control dispatches the selected action with the bound `Rated` payload, so the controller declares:
+
+```rust
+/// The Rating control dispatches the selected action with the bound value.
+fn set_zero(ctx: ActionContext<Form>, value: f64) {
+    ctx.update(|form| {
+        form.rating = value;
+        form.status = format!("Rated {value}");
+    });
+}
+```
+
+The build reports the screen, control, and action when something is missing. A screen action with no Rust method fails with:
+
+```text
+ttm: route /: app/index.t.json: component "rating" (https://example.org/rating/catalog.json, Rating): action "set_zero": unknown Rust action "set_zero"
+```
+
+Action payloads use the Rust field names as JSON keys, unchanged. The shipped `DataGrid` row events carry `row_id`, so the renderer dispatches `{ "row_id": "…" }` and the Rust method takes `row_id: String`. There is no name translation between the wire and Rust.
+
+## 4. Implement the renderers
+
+The Web renderer is a React component registered with `@a2ui/react`. It checks the resolved properties and dispatches named actions with the typed context. The control crate carries no JavaScript dependencies; the generated host supplies `@a2ui/react`, `@a2ui/web_core`, and `zod`:
 
 ```tsx
-export function DataGrid({ data, width, onOpen }: {
-  data: GridData;
-  width: number;
-  onOpen: (rowId: string) => void;
-}) {
-  const open = (row: GridRow) => (
-    <button type="button" onClick={() => onOpen(row.id)}>{row.openLabel}</button>
-  );
+/** Submit the bound rating with the selected action. The generated host supplies the session. */
+import { createComponentImplementation } from '@a2ui/react';
+import { DataBindingSchema, dynamicString } from '@a2ui/web_core/v1_0';
+import { z } from 'zod';
 
-  if (width < 640) {
-    return <ul aria-label={data.title}>
-      {data.rows.map(row => <li key={row.id}><article>
-        <dl>{data.columns.filter(col => col.summary).map(col =>
-          <div key={col.id}><dt>{col.label}</dt><dd>{row.cells[col.id]}</dd></div>
-        )}</dl>
-        {open(row)}
-      </article></li>)}
-    </ul>;
-  }
-
-  return <table>
-    <caption>{data.title}</caption>
-    <thead><tr>
-      {data.columns.map(col => <th key={col.id} scope="col">{col.label}</th>)}
-      <th scope="col"><span className="visually-hidden">Actions</span></th>
-    </tr></thead>
-    <tbody>{data.rows.map(row => <tr key={row.id}>
-      {data.columns.map(col => <td key={col.id}>{row.cells[col.id]}</td>)}
-      <td>{open(row)}</td>
-    </tr>)}</tbody>
-  </table>;
-}
+export default createComponentImplementation({
+  name: 'Rating',
+  schema: z.object({
+    value: DataBindingSchema,
+    actions: z.array(z.object({ name: z.string(), label: dynamicString() })),
+  }),
+}, ({ props, context }) => {
+  // Do not submit an unresolved binding or substitute a default rating.
+  const value = z.number().safeParse(props.value);
+  if (!value.success) return null;
+  return <div>
+    <output>{value.data}</output>
+    {props.actions.map(({ name, label }) => typeof label === 'string' && label && (
+      <button key={name} type="button" onClick={() => {
+        void context.dispatchAction({ name, context: { value: value.data } });
+      }}>{label}</button>
+    ))}
+  </div>;
+});
 ```
 
-Supply the `visually-hidden` utility in the control stylesheet. Localize the **Actions** header in a real app.
-
-### Jetpack Compose
-
-Use `BoxWithConstraints` to measure the space. Compose builds cards or aligned rows with a header. The wide branch is a visual table, not a built-in table widget.
-
-```kotlin
-@Composable
-fun DataGrid(data: GridData, onOpen: (String) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = maxWidth >= 640.dp
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(data.title, Modifier.semantics { heading() })
-            if (wide) Row {
-                data.columns.forEach { col ->
-                    Text(col.label, Modifier.weight(1f).semantics { heading() })
-                }
-                Spacer(Modifier.weight(1f))
-            }
-            data.rows.forEach { row ->
-                key(row.id) {
-                    if (wide) Row(verticalAlignment = Alignment.CenterVertically) {
-                        data.columns.forEach { col ->
-                            val value = row.cells[col.id].orEmpty()
-                            Text(value, Modifier.weight(1f).semantics {
-                                contentDescription = "${col.label}: $value"
-                            })
-                        }
-                        Button({ onOpen(row.id) }, Modifier.weight(1f)) { Text(row.openLabel) }
-                    } else Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            data.columns.filter { it.summary }.forEach { col ->
-                                Text("${col.label}: ${row.cells[col.id].orEmpty()}")
-                            }
-                            Button({ onOpen(row.id) }) { Text(row.openLabel) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-```
-
-### SwiftUI
-
-Use a SwiftUI `Grid` for the wide view and a stack of cards for the narrow view. In this sketch, the adapter passes the available width in points. `GridRow` below is the SwiftUI layout primitive.
+The iOS renderer is a SwiftUI view factory in the package's Swift file. The generated host registers every factory from the control catalog:
 
 ```swift
-struct DataGrid: View {
-    let data: GridData
-    let width: CGFloat
-    let onOpen: (String) -> Void
+// Submit the bound rating through the generated host's generic action sink.
+import A2UICore
+import OrderedJSON
+import SwiftUI
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(data.title).accessibilityAddTraits(.isHeader)
-            if width >= 640 {
-                Grid(alignment: .leading) {
-                    GridRow {
-                        ForEach(data.columns, id: \.id) { col in
-                            Text(col.label).accessibilityAddTraits(.isHeader)
-                        }
-                    }
-                    ForEach(data.rows, id: \.id) { row in
-                        GridRow {
-                            ForEach(data.columns, id: \.id) { col in
-                                let value = row.cells[col.id] ?? ""
-                                Text(value).accessibilityLabel(Text("\(col.label): \(value)"))
-                            }
-                            Button(row.openLabel) { onOpen(row.id) }
-                        }
-                    }
-                }
-            } else {
-                ForEach(data.rows, id: \.id) { row in
-                    VStack(alignment: .leading) {
-                        ForEach(data.columns.filter { $0.summary }, id: \.id) { col in
-                            Text("\(col.label): \(row.cells[col.id] ?? "")")
-                        }
-                        Button(row.openLabel) { onOpen(row.id) }
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                }
-            }
-        }
+@MainActor enum Rating {
+    static func view(_ name: String, node: Node) -> AnyView {
+        // This package exports a single component.
+        AnyView(RatingView(node: node))
     }
 }
 ```
 
-## 4. Register and test the control
+For a larger working reference, the shipped [DataGrid renderer](https://github.com/Pettibyte/tertium/blob/main/hosts/web/src/react/data-grid.tsx) presents one bound grid model as a table at wide widths and summary cards at narrow widths, measures with a `ResizeObserver` at a 640-pixel threshold, and preserves focus across the layout change. Its SwiftUI twin lives in [TertiumControls.swift](https://github.com/Pettibyte/tertium/blob/main/crates/tertium-controls/TertiumControls.swift).
 
-Register the same catalog ID and `DataGrid` name with each renderer. In the proposed build, Tertium generates the host registration from the control package. Each adapter resolves and checks the properties, then passes them to its view. The build reports the screen, control, and target if an implementation is missing. Do not edit a generated platform project to register a control.
+## 5. Test the control
 
-The view examples are not complete renderer adapters. The pinned SDK must support catalog registration and the required A2UI version. The prototype’s Compose integration did not prove v1.0 support in AndroidX. Test that integration before treating the example as portable.
+1. Run the package's own tests. The rating crate's tests check that the declaration is self-contained: renderer paths resolve inside the package, and the catalog schema matches the declared bindings and events.
+2. Run the app on Web. Check that the control renders the bound value, and that each declared action reaches its Rust method with the typed payload.
+3. Break a binding on purpose, for example point `value` at a string field, and check that the build rejects the screen.
+4. Run the iOS Simulator build and repeat checks 2 and 3.
+5. For a layout-adaptive control, check that focus and reading order survive a width change, as the DataGrid tests do.
 
-Test the same page on all targets:
+## Limits
 
-1. Open it at a wide width. Check that the table shows all three fields.
-2. Narrow the available space. Check that the card shows Holding and Current value in that order.
-3. Open the row from each view. Check that both send `open_holding` with `rowId: "fund_42"`.
-4. Resize with focus on the row action. Check that focus stays with the row or moves to a predictable fallback.
-5. Check that a keyboard and screen reader can identify the fields and open the row.
+The wired renderers are Web (React) and iOS (SwiftUI). There is no Android host yet, and Lit, Angular, Flutter, WinUI, and GTK need their own host integration before they can render a Tertium control. The Web host pins `@a2ui/react` and `@a2ui/web_core` at 0.17; a control package must target the pinned SDKs.
 
-These examples use a small list. Add paging or lazy rendering for large datasets. The custom control still needs to preserve action identity, reading order, and focus across layout changes.
+## References
 
-## Support Lit and Angular
-
-Keep the same catalog, page, and Rust action. Add a renderer registration for each Web host you support. A React component does not run directly in Lit or Angular. To share the Web implementation, build the view as an [A2UI universal Web Component](https://a2ui.org/guides/authoring-universal-components/) and register it in Lit, React, and Angular. The Compose and SwiftUI implementations do not change.
-
-See [How to define an A2UI catalog](https://a2ui.org/guides/defining-a-catalog/) for the upstream schema and registration model.
+- [rating-controls](https://github.com/Pettibyte/tertium/blob/main/crates/rating-controls): the complete minimal package, declaration, renderers, and tests.
+- [tertium-controls](https://github.com/Pettibyte/tertium/blob/main/crates/tertium-controls/src/lib.rs): the shipped control declarations and the `catalog!` export.
+- [DataGrid renderer](https://github.com/Pettibyte/tertium/blob/main/hosts/web/src/react/data-grid.tsx): an adaptive layout with focus preservation.

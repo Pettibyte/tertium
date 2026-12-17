@@ -1,0 +1,29 @@
+# Jekyll configuration for the Tertium UI documentation. GitHub Pages serves
+# this directory as the site root, so the Pages builder reads this file and
+# fetches the theme with jekyll-remote-theme, both bundled in the
+# github-pages gem.
+
+title: Tertium UI
+description: >-
+  Write-once, run-anywhere UI framework: A2UI screens with Rust code-behind,
+  rendered with native controls and real DOM on the web.
+
+# Pinned theme release. Read https://just-the-docs.com/migration/ before bumping.
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+
+# Resolve relative links between docs (for example navigation.md) to rendered pages.
+gems:
+  - jekyll-relative-links
+
+# "Edit this page on GitHub" links in the page footer.
+gh_edit_link: true
+gh_edit_repository: "Pettibyte/tertium"
+gh_edit_branch: "main"
+
+# Footer links shown on every page.
+aux_links:
+  View on GitHub:
+    - "https://github.com/Pettibyte/tertium"
+
+# Built-in client-side search across pages and headings.
+search_enabled: true

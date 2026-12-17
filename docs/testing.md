@@ -1,3 +1,8 @@
+---
+title: "Testing a Tertium page"
+nav_order: 150
+---
+
 # Testing a Tertium page
 
 For page-specific Rust tests, consider keeping the tests next to the screen and controller. This layout makes the tests easy to find when you change a page. It is a suggestion, not a Tertium naming rule.
@@ -11,7 +16,7 @@ app/
 
 ## Test the counter
 
-Start with the [Hello World Example](../../README.md#hello-world-example). Add this declaration at the end of `app/index.t.rs`, outside the controller's `impl` block:
+Start with the [Hello World Example](https://github.com/Pettibyte/tertium/blob/main/README.md#hello-world-example). Add this declaration at the end of `app/index.t.rs`, outside the controller's `impl` block:
 
 ```rust
 #[cfg(test)]
@@ -56,4 +61,4 @@ cargo test --lib
 - **Public application behavior:** Use Cargo's `tests/` directory for integration tests that call the app's public API. Cargo compiles each top-level test file as a separate crate. It cannot access the page's private `Model`.
 - **Rendered behavior:** Run the app in a browser or simulator to check that a button press reaches the correct action and updates the visible label.
 
-For a larger example, see the Weather sample's [Home controller](../../samples/weather/app/index.t.rs) and [Home tests](../../samples/weather/app/index.tests.rs). The sample uses `.tests.rs` instead of `.test.rs`. Both names work because the `#[path]` declaration specifies the file.
+For a larger example, see the Weather sample's [Home controller](https://github.com/Pettibyte/tertium/blob/main/samples/weather/app/index.t.rs) and [Home tests](https://github.com/Pettibyte/tertium/blob/main/samples/weather/app/index.tests.rs). The sample uses `.tests.rs` instead of `.test.rs`. Both names work because the `#[path]` declaration specifies the file.
