@@ -102,11 +102,11 @@ Exit criterion: the fixtures render, bind, emit, and patch in a real window on t
 
 Goal: a matched-build Rust cdylib with the same lifetime rules as the iOS bridge.
 
-- [ ] Add `hosts/windows/bridge` to the workspace: crate `tertium-windows-bridge`, `crate-type = ["cdylib", "rlib"]`, depending on `tertium-bridge` (reuse `into_handle`) and `tertium-session`.
-- [ ] Write `hosts/windows/bridge/tertium_windows.h` as above and implement the four exported symbols. A failed diagnostic must not panic across the boundary.
-- [ ] `rustup target add x86_64-pc-windows-msvc` if not present; build `--release --target x86_64-pc-windows-msvc`.
-- [ ] Unit tests for the session-handle lifecycle in Rust (open, dispatch rejection, close, free), runnable with `cargo test` on the host.
-- [ ] FFI smoke test on the host: load the DLL, open a session, dispatch one event, free the response, close.
+- [x] Add `hosts/windows/bridge` to the workspace: crate `tertium-windows-bridge`, `crate-type = ["cdylib", "rlib"]`, depending on `tertium-bridge` (reuse `into_handle`) and `tertium-session`.
+- [x] Write `hosts/windows/bridge/tertium_windows.h` as above and implement the four exported symbols. A failed diagnostic must not panic across the boundary.
+- [x] `rustup target add x86_64-pc-windows-msvc` if not present; build `--release --target x86_64-pc-windows-msvc`.
+- [x] Unit tests for the session-handle lifecycle in Rust (open, dispatch rejection, close, free), runnable with `cargo test` on the host.
+- [x] FFI smoke test on the host: load the DLL, open a session, dispatch one event, free the response, close.
 
 Exit criterion: the DLL builds for x64 on the host, and the lifecycle test passes against the real DLL.
 

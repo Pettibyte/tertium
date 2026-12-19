@@ -9,6 +9,7 @@ members = [
     "crates/tertium-session",
     "hosts/bridge",
     "hosts/web/bridge",
+    "hosts/windows/bridge",
 ]
 resolver = "3"
 

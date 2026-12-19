@@ -67,4 +67,17 @@ Open checks after Phase 1:
 - Screen-reader focus behavior is not exercised; recorded as open, as the other status docs do.
 - Every interactive verification needs a signed-in desktop session; a locked or absent desktop is an infrastructure error.
 
-Checks still open by later phases: everything in Phases 2 through 5 of the plan.
+## Phase 2 — Windows ABI bridge
+
+Status: passed on 2026-12-19 on the host.
+
+- `hosts/windows/bridge` joins the workspace as `tertium-windows-bridge`, `crate-type = ["cdylib", "rlib"]`. The rlib lets matched app builds link the handle lifecycle and reuse `tertium_bridge::into_handle`; the cdylib is the standalone test binary.
+- `tertium_windows.h` mirrors `tertium_ios.h` with Windows names; the four symbols are implemented in `src/lib.rs`. Diagnostics go to stderr and never panic across the boundary.
+- The standalone DLL's `tertium_windows_open` uses a built-in minimal session (the validation-form shape, mirroring the bridge crate's test session). Matched app builds will export their own `open` over the generated factory, the way Apple targets export `tertium_ios_open`.
+- `cargo build -p tertium-windows-bridge --release --target x86_64-pc-windows-msvc` finishes clean on the host.
+- `cargo test -p tertium-windows-bridge`: 3 passed (open writes a positive session ID; dispatch rejects malformed input and batches valid input; nulls are no-ops and late wakes only post IDs).
+- FFI smoke test against the real DLL (`hosts/windows/bridge/smoke.ps1`, P/Invoke from PowerShell): open returns a handle and session ID, dispatch rejects `{"rejected":true}`, free and close consume the response and the handle. All PASS.
+
+Open checks after Phase 2: none beyond the phase list; the host-side consumer lands in Phase 3.
+
+Checks still open by later phases: everything in Phases 3 through 5 of the plan.
