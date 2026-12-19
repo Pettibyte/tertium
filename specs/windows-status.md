@@ -11,8 +11,8 @@ Windows is a target built on the existing WinUI 3 A2UI renderer from the OpenCla
 - Windows host `Travis-Omnibook`, build 26300 (MINGW64 shell), x64.
 - rustc 1.100.1 (20ddd0171 2026-11-25), cargo 1.100.1.
 - .NET SDK 10.0.405.
-- Tertium checkout: branch `winui3` at `057d6b210f7f1e961d5141fa5600e62035db3407`.
-- Renderer checkout: `../openclaw-windows-node`, branch `a2ui-1.0` at `f26b43afa7af53874799289198ab8d99453a27a4`. This is the baseline the project reference couples to; record every later renderer-side change here.
+- Tertium checkout: branch `winui3` at `057d6b210f7f1e961d5141fa5600e62035db3407`; the Phase 0 compiler fixes and the Phase 1 probe were committed on top of it on the same branch.
+- Renderer checkout: `../openclaw-windows-node`, branch `a2ui-1.0` at `f26b43afa7af53874799289198ab8d99453a27a4`. This is the baseline the project reference couples to; record every later renderer-side change here. The Phase 1 probe build consumed this commit unchanged.
 - The devcontainer is not available for this work; every check below runs on the host.
 
 ## Phase 0 — Host verification and compiler target support
@@ -35,7 +35,36 @@ Test results on the host:
 
 Open checks:
 
-- [ ] `specs/windows-status.md` environment block finalized once the renderer commit is first consumed by a build (Phase 1).
+- [x] `specs/windows-status.md` environment block finalized once the renderer commit is first consumed by a build (Phase 1): the probe build consumed `f26b43af` unchanged.
 - [ ] `ttm check` end to end on a scratch app with `"targets": ["windows"]` (rides with Phase 3's probe session app).
 
-Checks still open by later phases: everything in Phases 1 through 5 of the plan.
+## Phase 1 — Renderer probe
+
+Status: passed on 2026-12-19 on the host. `samples/windows-probe` builds against the renderer checkout through a `ProjectReference` and renders the shared fixtures in a real window.
+
+Build and run:
+
+- `dotnet build -c Release` from `samples/windows-probe` succeeds with the renderer consumed in place (no extraction, no vendoring). The project mirrors the renderer `Sample`'s unpackaged settings: `net10.0-windows10.0.22621.0`, `WindowsPackageType=None`, self-contained x64, Windows App SDK 2.7.0, `XamlControlsResources` in `App.xaml`.
+- The probe has no headless mode; verification drove the real window with UI Automation (`samples/windows-probe/verify-uia.ps1`): real keystrokes into the field, `InvokePattern` on the submit button, verdict and status text read back from the tree.
+
+Results (all on the host, interactive desktop session):
+
+- The fixture form renders with Basic Catalog controls: labeled `TextField`, `Button` with a `Text` child, status `Text`.
+- Typing `AB` updates the bound value in the same control and keyboard focus is kept.
+- Submitting emits an envelope whose surface, source, name and context match `action.json` apart from the timestamp; the probe compares and reports PASS.
+- Applying `validation-update.json` writes `/status` to the same surface and the same field instance: the bound status text changes in place.
+- `deleteSurface` unmounts the root; the form disappears from the window.
+- Screenshots: `specs/windows-screenshots/probe-form.png` (PASS state) and `probe-deleted.png` (unmounted).
+
+Renderer findings recorded for later phases (renderer behavior, not host bugs):
+
+- The v1.0 data model is internal (`SurfaceData`); the public host API cannot read it. The probe verifies the patch through the rendered status text, identified by the fixture's `@accessibility` `live: polite` mapping to `AutomationProperties.LiveSetting`. Phase 3's host must not assume a public model read either.
+- The legacy `DataModelStore.GetOrCreate` throws for a surface ID reserved by a v1.0 `createSurface`. A first probe draft called it and the unhandled throw crashed the WinUI message pump (`CoreMessagingXP.dll`, `0xc000027b`). The shipped probe never touches the legacy store for v1.0 surfaces.
+- `Push` from the UI thread applies messages inline, so a host can observe the result immediately after `Push` returns; off-thread `Push` still parses on the calling thread.
+
+Open checks after Phase 1:
+
+- Screen-reader focus behavior is not exercised; recorded as open, as the other status docs do.
+- Every interactive verification needs a signed-in desktop session; a locked or absent desktop is an infrastructure error.
+
+Checks still open by later phases: everything in Phases 2 through 5 of the plan.

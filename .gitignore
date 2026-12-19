@@ -6,3 +6,6 @@ __pycache__/
 /hosts/web/node_modules/
 /hosts/web/test-results/
 .mac
+# .NET build output (WinUI probes and hosts)
+[Bb]in/
+[Oo]bj/

@@ -80,7 +80,7 @@ Goal: prove the Rust workspace builds natively on this machine and `ttm` accepts
 - [x] Add `"windows"` to the target whitelist in `crates/tertium-compiler/src/project.rs`. No manifest identity key: the first pass is one unpackaged app, so discovery only accepts the target. Test `accepts_windows_target` covers it.
 - [x] Fix the matched-build check in `crates/tertium-compiler/src/generate/release.rs`: cargo reports manifest paths without the `\\?\` prefix on Windows, so the plain-path vs verbatim-path comparison rejected every local build. Both sides now canonicalize before comparing. The starter contract tests pass on the host.
 - [x] Run the workspace tests on the host. Known pre-existing failures, recorded not fixed: four `discovery` tests create filenames that are illegal on Windows (`rejects_invalid_segments`, `rejects_colliding_rust_types_and_reports_both_sources`, `rejects_equivalent_routes_and_reports_both_files`, `rejects_duplicate_unknown_and_invalid_control_mappings`). They fail identically on `main` and are not Windows-target blockers.
-- [ ] Record the environment (OS build, rustc, cargo, dotnet, renderer checkout commit) and these results in `specs/windows-status.md`.
+- [x] Record the environment (OS build, rustc, cargo, dotnet, renderer checkout commit) and these results in `specs/windows-status.md`.
 
 Exit criterion (met for the build and compiler items): the workspace builds and `ttm check` runs on this host with a `windows` target selected.
 
@@ -88,13 +88,13 @@ Exit criterion (met for the build and compiler items): the workspace builds and 
 
 Goal: prove the project-reference path and the v1.0 opt-in render the shared fixtures, before any Rust code exists. Mirror `samples/macos-probe`, but without a headless mode: WinUI needs an interactive desktop session.
 
-- [ ] Scaffold `samples/windows-probe`: a minimal unpackaged WinUI 3 app with a `ProjectReference` to the OpenClaw renderer and a `StackPanel` mount point. Record the renderer checkout commit.
-- [ ] Enable v1.0 with a permissive local peer and no disclosure beyond rendering; mount and unmount surfaces on create/delete events.
-- [ ] Load `tests/session/fixtures/surface.json` and verify the form renders with the Basic Catalog controls.
-- [ ] Verify `@path` binding: typing updates the bound value in the same control without losing focus.
-- [ ] Verify the submit action emits an envelope whose context matches `action.json` (resolution and emission, driven the way the button does or by a real click).
-- [ ] Apply `validation-update.json` and verify `/status` writes to the same surface and the same field instance.
-- [ ] Write results, screenshots if practical, and open checks into `specs/windows-status.md`.
+- [x] Scaffold `samples/windows-probe`: a minimal unpackaged WinUI 3 app with a `ProjectReference` to the OpenClaw renderer and a `StackPanel` mount point. Record the renderer checkout commit.
+- [x] Enable v1.0 with a permissive local peer and no disclosure beyond rendering; mount and unmount surfaces on create/delete events.
+- [x] Load `tests/session/fixtures/surface.json` and verify the form renders with the Basic Catalog controls.
+- [x] Verify `@path` binding: typing updates the bound value in the same control without losing focus.
+- [x] Verify the submit action emits an envelope whose context matches `action.json` (resolution and emission, driven the way the button does or by a real click).
+- [x] Apply `validation-update.json` and verify `/status` writes to the same surface and the same field instance.
+- [x] Write results, screenshots if practical, and open checks into `specs/windows-status.md`.
 
 Exit criterion: the fixtures render, bind, emit, and patch in a real window on the host machine. A failure here stops the plan and reopens the renderer decision.
 

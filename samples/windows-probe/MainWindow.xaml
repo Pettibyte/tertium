@@ -1,0 +1,19 @@
+<Window
+    x:Class="WindowsProbe.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Windows Probe">
+    <ScrollViewer>
+        <StackPanel Padding="16" Spacing="8">
+            <TextBlock Text="A2UI 1.0 fixture probe" Style="{StaticResource TitleTextBlockStyle}" />
+            <!-- The router mounts each surface root here, keyed by surface ID. -->
+            <StackPanel x:Name="Surfaces" />
+            <!-- Probe verdict and the emitted envelope, for evidence capture. -->
+            <Button x:Name="DeleteSurface" Content="Delete surface" Click="OnDeleteSurface" />
+            <TextBlock x:Name="ProbeResult" AutomationProperties.AutomationId="probe-result"
+                       TextWrapping="Wrap" FontWeight="SemiBold" />
+            <TextBlock x:Name="ProbeLog" AutomationProperties.AutomationId="probe-log"
+                       TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
+        </StackPanel>
+    </ScrollViewer>
+</Window>
