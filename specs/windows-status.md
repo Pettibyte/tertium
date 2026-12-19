@@ -110,4 +110,30 @@ Open checks after Phase 3:
 
 - Caret position and screen-reader focus behavior are manual checks, recorded as open.
 
-Checks still open by later phases: everything in Phases 4 and 5 of the plan.
+## Phase 4 — Tertium control extensions
+
+Status: in progress on 2026-12-19 on the host. The first control (VisibilityContainer) is implemented and its card test passes; DataGrid, Sheet, the manifest extension, and the real-window verification remain.
+
+Inventory outcome: all three controls are Tertium-catalog components with no Basic equivalent, so each needs its own WinUI adapter; FlexBox stays out of scope.
+
+Renderer-side changes (recorded per the coupling rule; all on branch `a2ui-1.0` of `../openclaw-windows-node`, on top of baseline `f26b43af`):
+
+- Commit `936447f0`:
+  - `src/OpenClaw.Tray.WinUI/A2UI/Rendering/TertiumCatalog.cs` (new): the production registration seam, outside the renderer's reserved adapter paths. It embeds the Tertium wire catalog (`https://tertium.dev/catalogs/tertium/v1/catalog.json`), extracted from the Rust contract with `cargo run --bin tertium-contract` in `samples/windows-probe/session`; re-extract whenever the Rust declarations change. `Install` adds the schema and registers one factory per implemented control. The schema declares all three controls; a control without a factory resolves to `CATALOG_NOT_FOUND` until its adapter lands.
+  - `Rendering/NativeCatalog.cs`: the constructor now calls `TertiumCatalog.Install(this)` before the `includeBasic` early return, so production hosts and card tests alike resolve tertium components without extra wiring. The Host assembly has no `InternalsVisibleTo`, so registration cannot live host-side.
+  - `Rendering/Renderers/VisibilityContainer.cs` (new, reserved path): the adapter. The child view stays mounted; `visible` binds through the renderer's boolean coercion. Hiding collapses the container after focus has left the subtree — nearest focusable ancestor, else a `FocusManager` tab-order move — mirroring the web control's app-root focus. Showing restores layout without pulling focus back.
+  - `Tests/WinUI.Tests/VisibilityContainerTests.cs` and `Tests/WinUI.Tests/Fixtures/VisibilityContainer/` (new, reserved paths): the card test. Its fixture references the subject with `@catalogId` at the Tertium catalog, so the subject resolves through the production registration path.
+- Design note: the earlier baton idea of registering the subject under the Tertium catalog id after `CardHarness.Create` was superseded — the constructor hook registers all three factories, so re-registering would collide (`Dictionary.Add` duplicate). Card tests exercise the production path as-is instead.
+
+Checks on the host (interactive desktop session):
+
+- `A2UI_CARD=VisibilityContainer dotnet run --project Tests/WinUI.Tests`: PASS — the subject mounts through the Tertium catalog; the child stays mounted while hidden; focus leaves the hidden subtree (it lands on the outer Button); the model keeps the flag; the bound child text updates while hidden; re-showing restores layout without pulling focus back; teardown is clean.
+- Regression after the constructor change: `A2UI_CARD=Button`, `A2UI_CARD=Modal`, and `A2UI_CARD=Divider` all PASS.
+
+Open checks after this increment:
+
+- `DataGrid` and `Sheet` adapters at the reserved paths, each passing its own card test before the next starts.
+- The `windows` entry in `crates/tertium-compiler/support/renderers.json` extended to the Tertium catalog — `verified` only once every card test and the screens below pass.
+- Real-window verification: visibility toggling moves focus like the web control (needs a probe app page that uses the Tertium catalog; the current probe session is Basic-only), grid row actions resolve distinct payloads, and the sheet opens and returns focus.
+
+Checks still open by later phases: everything in Phase 5 of the plan.
