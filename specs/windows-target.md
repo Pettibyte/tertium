@@ -128,9 +128,9 @@ Goal: the Tertium control library works on Windows, so generated apps using it d
 
 - [x] Inventory the extension surface: `VisibilityContainer`, `DataGrid`, and `Sheet` from `crates/tertium-controls` (FlexBox stays planned and out of scope). For each, decide whether a WinUI adapter is needed or an existing Basic control covers the behavior. Outcome: all three are Tertium-catalog components with no Basic equivalent, so each needs its own WinUI adapter.
 - [x] Implement the WinUI adapters at the renderer's reserved paths (`Rendering/Renderers/Name.cs` with its test pair), one control at a time, each passing its own card test before the next starts. `VisibilityContainer` hides its child without changing the surface or clearing data, exactly as the [web control](../hosts/web/src/react/visibility.tsx) does; `DataGrid` keeps stable row IDs and the same `row_id` action payload; `Sheet` maps the side-sheet behavior to a WinUI flyout or overlay with focus return.
-- [ ] Keep the adapters inside the renderer checkout on the same branch discipline as the rest of the coupling: record every renderer-side change and commit in `specs/windows-status.md`, because the extraction work must absorb them later.
-- [ ] Add the `windows` entry to `crates/tertium-compiler/support/renderers.json` with the renderer version and the catalogs it verifies (Basic Catalog plus the Tertium control catalog), `verified` only once the card tests and the screens below pass.
-- [ ] Verify through a real window: visibility toggling moves focus like the web control, grid row actions resolve distinct payloads, sheet opens and returns focus.
+- [x] Keep the adapters inside the renderer checkout on the same branch discipline as the rest of the coupling: record every renderer-side change and commit in `specs/windows-status.md`, because the extraction work must absorb them later.
+- [x] Add the `windows` entry to `crates/tertium-compiler/support/renderers.json` with the renderer version and the catalogs it verifies (Basic Catalog plus the Tertium control catalog), `verified` only once the card tests and the screens below pass.
+- [x] Verify through a real window: visibility toggling moves focus like the web control, grid row actions resolve distinct payloads, sheet opens and returns focus.
 
 Exit criterion: every Tertium control used by the Weather sample renders and acts correctly on Windows, and the manifest entry is published.
 

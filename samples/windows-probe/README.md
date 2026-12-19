@@ -51,4 +51,30 @@ Capture the window for the status record in
 [specs/windows-status.md](../../specs/windows-status.md). Screen-reader focus
 behavior is a manual check; record it as open if not exercised.
 
+## Run the Tertium scenario
+
+Phase 4 verification mounts a second surface that uses the Tertium catalog
+controls (`VisibilityContainer`, `DataGrid`, `Sheet`) through the production
+registration seam. Set the scenario before launching:
+
+```powershell
+$env:WINDOWS_PROBE_SCENARIO = "tertium"
+dotnet run -c Release --no-build
+```
+
+The scenario pushes `tests/session/fixtures/tertium-surface.json` and plays the
+session role: each action envelope becomes the model update a real session would
+answer with. Three checks run in-window and assemble into one verdict:
+
+- Visibility: focus on the inner button, hide the container, and focus must
+  leave the hidden subtree.
+- Grid: the two rows' action buttons must dispatch distinct `{"row_id":...}`
+  payloads.
+- Sheet: opening, dismissing, and closing must return focus to the pre-open
+  element.
+
+`samples/windows-probe/verify-tertium.ps1` drives the window through UI
+Automation (no typing, so it also runs while the workstation is locked) and
+captures the screenshots for the status record.
+
 The probe and its results do not ship in generated apps.

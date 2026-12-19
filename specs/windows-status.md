@@ -112,7 +112,7 @@ Open checks after Phase 3:
 
 ## Phase 4 — Tertium control extensions
 
-Status: in progress on 2026-12-19 on the host. VisibilityContainer, DataGrid, and Sheet are implemented and their card tests pass; the manifest extension and the real-window verification remain.
+Status: passed on 2026-12-19 on the host. VisibilityContainer, DataGrid, and Sheet are implemented, their card tests pass, the real-window verification passed, and the `windows` renderer entry is published with the Tertium catalog.
 
 Inventory outcome: all three controls are Tertium-catalog components with no Basic equivalent, so each needs its own WinUI adapter; FlexBox stays out of scope.
 
@@ -140,10 +140,23 @@ Checks on the host (interactive desktop session):
 - `A2UI_CARD=Sheet dotnet run --project Tests/WinUI.Tests`: PASS — the subject mounts through the Tertium catalog; the child stays detached while closed and the inline host takes no space; opening through the model hosts the child in a modal dialog with the bound title and an enabled dismiss button; a dismiss click dispatches `{"name":"dismiss_sheet","context":{}}` from source `sheet` and the sheet stays open; Escape dispatches the same action and the sheet stays open without even being re-created (the content-root key handler stops the dialog's native Escape close); the bound title updates while open; model `open=false` closes the dialog and returns focus to the pre-open invoker; reopening with `dismissible=false` disables the dismiss button and makes Escape inert (no action, no close); deletion while open closes the dialog with a clean teardown.
 - Regression after the Sheet increment: `A2UI_CARD=VisibilityContainer` and `A2UI_CARD=DataGrid` PASS, and `A2UI_CARD=Button`, `A2UI_CARD=Modal`, and `A2UI_CARD=Divider` all PASS (Button and Divider with `A2UI_TEST_IMAGES` set; without it they abort on the screenshot capture, an environment prerequisite, not a failure), and the renderer's full default suite (`dotnet run --project Tests/WinUI.Tests` without `A2UI_CARD`) exits 0 against the final code.
 
-Open checks after this increment:
+Real-window verification and manifest publication (leg 5):
 
-- The `windows` entry in `crates/tertium-compiler/support/renderers.json` extended to the Tertium catalog — `verified` only once every card test and the screens below pass.
-- Real-window verification: visibility toggling moves focus like the web control (needs a probe app page that uses the Tertium catalog; the current probe session is Basic-only), grid row actions resolve distinct payloads, and the sheet opens and returns focus.
+- The probe grew a Tertium scenario: `WINDOWS_PROBE_SCENARIO=tertium` mounts the new shared fixture `tests/session/fixtures/tertium-surface.json` — one surface using all three Tertium controls through the production registration seam (the `NativeCatalog` constructor hook, the same path the Host consumes) — and plays the session role, turning each action envelope into the model update a real session would answer with. `TertiumScenario.cs` holds the scenario; `samples/windows-probe/verify-tertium.ps1` drives the window through UI Automation.
+- The session-stack route was considered and rejected for this phase: the control contract's `#[control]` declarations carry no `windows` implementation entries (the macro accepts only web/ios/macos), so a windows-targeted session app cannot pass `ttm check` with Tertium catalog components until the Phase 5 compiler work lands. The probe verifies the adapters through the production registration path without pulling that work forward; the Phase 5 Weather journey remains the full-stack confirmation.
+- Results (all on the host, interactive desktop session, driven by `verify-tertium.ps1`):
+  - Visibility: focus starts on the inner button inside the container; the hide collapses the container and focus leaves the hidden subtree, landing on a visible Button outside it — the web control's app-root focus mapped to the adapter's evacuation. PASS.
+  - Grid: the two rows' action buttons dispatch envelopes whose contexts are the distinct stable payloads `{"row_id":"r1"}` and `{"row_id":"r2"}`, with the grid as the action source. PASS.
+  - Sheet: the opener takes focus, the sheet opens as a modal dialog hosting the bound title and dismiss button, the dismiss dispatches `{"name":"dismiss_sheet","context":{}}` from source `sheet`, the model close returns focus to the pre-open invoker (`Button 'Open sheet'` both before and after). PASS.
+  - The assembled verdict reads `PASS: tertium visibility focus, grid row payloads, and sheet focus return`. Screenshots: `specs/windows-screenshots/probe-tertium-sheet.png` (sheet open) and `probe-tertium-pass.png` (final state).
+- Form-scenario regression after the scenario switch: the default flow was re-driven programmatically (mount, bound value set and read back, submit, the `action.json` match verdict, the in-place `/status` patch, and the delete unmount all PASS). The physical keystroke step could not be re-run: the workstation was locked during this leg (`LogonUI` present, `SendKeys` access denied — an infrastructure error, not a skip). The Phase 1/3 evidence covers the keystroke path and the scenario-switch diff does not touch it; a plain re-run of `verify-uia.ps1` closes this once the desktop is unlocked.
+- The `windows` entry in `crates/tertium-compiler/support/renderers.json` now lists both catalogs — the Basic catalog and `https://tertium.dev/catalogs/tertium/v1/catalog.json` — still `verified: true`, with the version suffix moved to the consumed renderer commit `35b01738`. `ttm check` on the probe session app passes with the entry, and `cargo test -p tertium-compiler` shows no new failures (the four pre-existing discovery failures are unchanged).
+- Note: the compiler's package-catalog gate (`check_support`) still requires a `windows` implementation entry per control before a windows-targeted app can check Tertium catalog screens; the manifest entry advertises what the renderer verifies, it does not open that gate. Phase 5 owns it.
+
+Open checks after Phase 4:
+
+- The form scenario's physical keystroke re-run (`verify-uia.ps1`) waits on an unlocked desktop; everything else in the flow passed programmatically this leg.
 - The web sheet dismisses on a backdrop click when dismissible; the WinUI overlay has no backdrop-click target (the dialog scrim does not receive clicks), so dismissal is the dismiss button and Escape only. Recorded as a platform mapping, not a gap to fix in the first pass.
+- Screen-reader focus behavior is not exercised; recorded as open, as the other status docs do.
 
 Checks still open by later phases: everything in Phase 5 of the plan.

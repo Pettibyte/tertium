@@ -11,6 +11,7 @@
 // renderer applies as AutomationProperties.LiveSetting. That TextBlock is the
 // "field instance" the patch must update in place.
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using A2UI.WinUI.Hosting;
 using Microsoft.UI.Xaml;
@@ -37,6 +38,9 @@ public sealed partial class MainWindow : Window
     // The status TextBlock captured at mount; the validation patch must update
     // this same instance, which is what "same field instance" means here.
     private TextBlock? statusBlock;
+
+    // The Phase 4 Tertium scenario, active only when WINDOWS_PROBE_SCENARIO selects it.
+    private TertiumScenario? tertium;
 
     /// <summary>Create the router on the UI thread and push the surface fixture.</summary>
     public MainWindow()
@@ -71,9 +75,20 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_, _) => router.Dispose();
 
-        // Each JSON object must occupy one line; the fixtures are pretty-printed.
-        router.Push(Compact(Fixture("surface.json")));
-        ProbeLog.Text = "Pushed surface.json. Type into the field, then select Check code.";
+        // Scenario switch: WINDOWS_PROBE_SCENARIO=tertium runs the Phase 4 Tertium
+        // catalog checks against tertium-surface.json, playing the session role
+        // itself; the default keeps the validation-form fixture flow.
+        if (string.Equals(Environment.GetEnvironmentVariable("WINDOWS_PROBE_SCENARIO"), "tertium", StringComparison.OrdinalIgnoreCase))
+        {
+            tertium = new TertiumScenario(router, Content, ProbeResult, ProbeLog);
+            tertium.Start();
+        }
+        else
+        {
+            // Each JSON object must occupy one line; the fixtures are pretty-printed.
+            router.Push(Compact(Fixture("surface.json")));
+            ProbeLog.Text = "Pushed surface.json. Type into the field, then select Check code.";
+        }
     }
 
     /// <summary>
@@ -120,7 +135,11 @@ public sealed partial class MainWindow : Window
     private void OnEnvelope(JsonObject envelope)
     {
         // A rejected enqueue counts as a dropped dispatch; the probe stays honest.
-        DispatcherQueue.TryEnqueue(() => Evaluate(envelope));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (tertium is { } scenario) scenario.OnEnvelope(envelope);
+            else Evaluate(envelope);
+        });
     }
 
     /// <summary>
@@ -188,7 +207,18 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void OnDeleteSurface(object sender, RoutedEventArgs e)
     {
-        router.Push("""{"version":"1.0","deleteSurface":{"surfaceId":"shared_form"}}""");
+        // The active scenario owns the mounted surface; delete targets that one.
+        var surfaceId = tertium is not null ? TertiumScenario.SurfaceId : SurfaceId;
+        router.Push(JsonSerializer.Serialize(new
+        {
+            version = "1.0",
+            deleteSurface = new { surfaceId },
+        }));
+        if (tertium is { } scenario)
+        {
+            scenario.OnSurfaceDeleted();
+            return;
+        }
         ProbeResult.Text = roots.ContainsKey(SurfaceId)
             ? "FAIL: surface still mounted after delete"
             : "PASS: surface deleted and unmounted";

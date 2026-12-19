@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "createSurface": {
+    "surfaceId": "tertium_probe",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "dataModel": {
+      "visible": true,
+      "inner_label": "Hide inner",
+      "holdings": {
+        "title": "Holdings",
+        "fields": [
+          { "id": "sym", "label": "Symbol", "summary": true },
+          { "id": "qty", "label": "Qty", "summary": false }
+        ],
+        "rows": [
+          { "id": "r1", "label": "Acme Corp", "cells": [ { "field_id": "sym", "text": "ACME" }, { "field_id": "qty", "text": "100" } ] },
+          { "id": "r2", "label": "Globex", "cells": [ { "field_id": "sym", "text": "GLOBEX" }, { "field_id": "qty", "text": "25" } ] }
+        ]
+      },
+      "sheet_open": false,
+      "sheet_dismissible": true,
+      "sheet_title": "Details",
+      "close_label": "Close",
+      "sheet_body": "Sheet body"
+    },
+    "components": [
+      { "id": "root", "component": "Column", "children": ["grid", "vis", "sheet_opener", "sheet"] },
+      { "id": "grid", "component": "DataGrid", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "data": { "@path": "/holdings" }, "actions": [ { "name": "open_row", "label": "Open" } ] },
+      { "id": "vis", "component": "VisibilityContainer", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "visible": { "@path": "/visible" }, "child": "inner" },
+      { "id": "inner", "component": "Button", "child": "inner_label", "action": { "event": { "name": "hide_inner", "context": {} } } },
+      { "id": "inner_label", "component": "Text", "text": { "@path": "/inner_label" } },
+      { "id": "sheet_opener", "component": "Button", "child": "sheet_opener_label", "action": { "event": { "name": "open_sheet", "context": {} } } },
+      { "id": "sheet_opener_label", "component": "Text", "text": "Open sheet" },
+      { "id": "sheet", "component": "Sheet", "@catalogId": "https://tertium.dev/catalogs/tertium/v1/catalog.json", "open": { "@path": "/sheet_open" }, "dismissible": { "@path": "/sheet_dismissible" }, "title": { "@path": "/sheet_title" }, "dismiss": { "name": "dismiss_sheet", "label": { "@path": "/close_label" } }, "child": "sheet_form" },
+      { "id": "sheet_form", "component": "Column", "children": ["sheet_body_text"] },
+      { "id": "sheet_body_text", "component": "Text", "text": { "@path": "/sheet_body" } }
+    ]
+  }
+}
