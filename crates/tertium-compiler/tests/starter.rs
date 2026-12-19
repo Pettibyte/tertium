@@ -113,6 +113,15 @@ fn ios_starter_contract_check_needs_no_xcode() {
     .unwrap();
     let manifest = app.join("Cargo.toml");
     let source = fs::read_to_string(&manifest).unwrap();
+    // Drop the Windows bridge so the graph holds exactly one tertium-bridge: the
+    // foreign one below. Otherwise the real bridge that tertium-windows-bridge
+    // pulls in would collide with it in the lockfile, and cargo would report the
+    // collision instead of the mixed-build diagnostic under test.
+    let source: String = source
+        .lines()
+        .filter(|line| !line.starts_with("tertium-windows-bridge ="))
+        .map(|line| format!("{line}\n"))
+        .collect();
     let old = source
         .lines()
         .find(|line| line.starts_with("tertium-bridge ="))
@@ -128,6 +137,27 @@ fn ios_starter_contract_check_needs_no_xcode() {
         !failure.status.success() && error.contains("Mixed Tertium build: tertium-bridge"),
         "{error}"
     );
+}
+
+#[test]
+fn windows_starter_registry_exports_the_open_symbol() {
+    // The Windows target must export the same matched-build C ABI the host
+    // loads, without generating a host project at check time.
+    let parent = Scratch(std::env::temp_dir().join(format!("ttm-windows-{}", std::process::id())));
+    fs::create_dir(&parent.0).unwrap();
+    success(cli(&parent.0, &["new", "example"]));
+    let app = parent.0.join("example");
+    fs::write(
+        app.join("tertium.json"),
+        r#"{"name":"Example","targets":["windows"]}"#,
+    )
+    .unwrap();
+    success(cli(&app, &["check"]));
+    assert!(!app.join(".tertium/hosts/windows").exists());
+    let registry = fs::read_to_string(app.join(".tertium/registry.rs")).unwrap();
+    assert!(registry.contains("tertium_windows_open"), "{registry}");
+    assert!(registry.contains("open_with"), "{registry}");
+    assert!(!registry.contains("tertium_ios_open"), "{registry}");
 }
 
 fn exercise_destinations(app: &std::path::Path) {

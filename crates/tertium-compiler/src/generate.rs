@@ -4,9 +4,11 @@
 mod ios;
 mod macos;
 mod release;
+mod windows;
 use super::command;
 pub(super) use ios::build as build_ios;
 pub(super) use macos::build as build_macos;
+pub(super) use windows::build as build_windows;
 use minijinja::{Environment, context};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
@@ -44,6 +46,7 @@ pub(super) fn starter(parent: &Path, name: &str) -> Result<(), String> {
             controls => js_literal(&checkout.join("crates/tertium-controls"))?,
             web_bridge => js_literal(&checkout.join("hosts/web/bridge"))?,
             native_bridge => js_literal(&checkout.join("hosts/bridge"))?,
+            windows_bridge => js_literal(&checkout.join("hosts/windows/bridge"))?,
         },
     )?;
     for (path, source) in [
@@ -382,6 +385,23 @@ pub(super) fn registry(project: &Project, screens: &[Value]) -> Result<(), Strin
                 unsafe { tertium_bridge::into_handle(__tertium_open_compiled_session, registration, wake, session_id) }
             }
         });
+    // The Windows host exports the same matched-build C ABI (`tertium_windows_*`),
+    // opened through the Phase 2 bridge's threaded session loop.
+    let windows_open = project
+        .targets
+        .iter()
+        .any(|target| target == "windows")
+        .then(|| quote! {
+            #[cfg(target_os = "windows")]
+            /// # Safety
+            /// `session_id` must be writable. Wake must remain callable after close.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn tertium_windows_open(registration: u64, wake: Option<extern "C" fn(u64)>, session_id: *mut u32) -> *mut tertium::TertiumAppSession {
+                // open_with documents the same caller contract; the factory is this app's
+                // generated compiled-session opener.
+                tertium_windows_bridge::open_with(__tertium_open_compiled_session, registration, wake, session_id)
+            }
+        });
     let registry = quote! {
         fn __tertium_open_compiled_session(wake: std::sync::Arc<dyn Fn()+Send+Sync>) -> Result<tertium::TertiumAppSession, tertium::SessionError> {
             let app = tertium::__private::AppState::new(crate::App::default());
@@ -397,6 +417,7 @@ pub(super) fn registry(project: &Project, screens: &[Value]) -> Result<(), Strin
             tertium_web_bridge::open(wake, __tertium_open_compiled_session)
         }
         #native_open
+        #windows_open
     };
     write(
         &project.root.join(".tertium/registry.rs"),

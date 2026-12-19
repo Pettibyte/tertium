@@ -58,6 +58,11 @@ fn matched(checkout: &Path, packages: &[Package], targets: &[String]) -> Result<
             "hosts/bridge",
             Some(&["ios", "macos"][..]),
         ),
+        (
+            "tertium-windows-bridge",
+            "hosts/windows/bridge",
+            Some(&["windows"][..]),
+        ),
     ] {
         let expected = checkout.join(source).join("Cargo.toml");
         let mut found = false;

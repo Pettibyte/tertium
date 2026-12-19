@@ -10,24 +10,9 @@ pub fn catalogs() -> Vec<tertium::Value> {
 
 include!(concat!(env!("CARGO_MANIFEST_DIR"), "/.tertium/pages.rs"));
 
-/// The Windows host loads this cdylib through tertium_windows.h. The export
-/// mirrors the Apple targets' `tertium_ios_open`; the Phase 5 generator will
-/// emit it for generated apps, so the hand-wiring here records the drift risk.
-#[cfg(windows)]
-mod windows {
-    /// # Safety
-    /// `session_id` must be writable. Wake must remain callable after close.
-    #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn tertium_windows_open(
-        registration: u64,
-        wake: Option<extern "C" fn(u64)>,
-        session_id: *mut u32,
-    ) -> *mut tertium::TertiumAppSession {
-        // SAFETY: open_with documents the same caller contract; the factory is the
-        // generated compiled-session opener for this app.
-        tertium_windows_bridge::open_with(super::__tertium_open_compiled_session, registration, wake, session_id)
-    }
-}
+// The generated registry exports `tertium_windows_open` for this Windows
+// target (see crates/tertium-compiler/src/generate.rs), and `ttm build windows`
+// loads this cdylib through the generated WinUI host.
 
 #[cfg(test)]
 mod host_loop_tests {

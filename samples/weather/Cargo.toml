@@ -35,3 +35,9 @@ wasm-bindgen = "0.2"
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
 tertium-bridge = { path = "../../hosts/bridge" }
+
+[target.'cfg(windows)'.dependencies]
+# The rlib exports tertium_windows_dispatch/close/free so this cdylib carries
+# the whole matched-build ABI the host P/Invokes; the generated registry builds
+# the open path over open_with.
+tertium-windows-bridge = { path = "../../hosts/windows/bridge", default-features = false }

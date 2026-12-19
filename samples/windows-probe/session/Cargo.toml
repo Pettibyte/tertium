@@ -22,7 +22,8 @@ tertium-bridge = { path = "\\\\?\\C:\\workspaces\\tertium-ui\\hosts\\bridge" }
 
 [target.'cfg(windows)'.dependencies]
 # The rlib exports tertium_windows_dispatch/close/free so this cdylib carries
-# the whole matched-build ABI the host P/Invokes; open_with builds the open path.
+# the whole matched-build ABI the host P/Invokes; the generated registry builds
+# the open path over open_with.
 tertium-windows-bridge = { path = "../../../hosts/windows/bridge", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
