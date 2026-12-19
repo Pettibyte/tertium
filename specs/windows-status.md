@@ -112,7 +112,7 @@ Open checks after Phase 3:
 
 ## Phase 4 — Tertium control extensions
 
-Status: in progress on 2026-12-19 on the host. The first control (VisibilityContainer) is implemented and its card test passes; DataGrid, Sheet, the manifest extension, and the real-window verification remain.
+Status: in progress on 2026-12-19 on the host. VisibilityContainer and DataGrid are implemented and their card tests pass; Sheet, the manifest extension, and the real-window verification remain.
 
 Inventory outcome: all three controls are Tertium-catalog components with no Basic equivalent, so each needs its own WinUI adapter; FlexBox stays out of scope.
 
@@ -123,16 +123,21 @@ Renderer-side changes (recorded per the coupling rule; all on branch `a2ui-1.0` 
   - `Rendering/NativeCatalog.cs`: the constructor now calls `TertiumCatalog.Install(this)` before the `includeBasic` early return, so production hosts and card tests alike resolve tertium components without extra wiring. The Host assembly has no `InternalsVisibleTo`, so registration cannot live host-side.
   - `Rendering/Renderers/VisibilityContainer.cs` (new, reserved path): the adapter. The child view stays mounted; `visible` binds through the renderer's boolean coercion. Hiding collapses the container after focus has left the subtree — nearest focusable ancestor, else a `FocusManager` tab-order move — mirroring the web control's app-root focus. Showing restores layout without pulling focus back.
   - `Tests/WinUI.Tests/VisibilityContainerTests.cs` and `Tests/WinUI.Tests/Fixtures/VisibilityContainer/` (new, reserved paths): the card test. Its fixture references the subject with `@catalogId` at the Tertium catalog, so the subject resolves through the production registration path.
-- Design note: the earlier baton idea of registering the subject under the Tertium catalog id after `CardHarness.Create` was superseded — the constructor hook registers all three factories, so re-registering would collide (`Dictionary.Add` duplicate). Card tests exercise the production path as-is instead.
+- Design note: the earlier baton idea of registering the subject under the Tertium catalog id after `CardHarness.Create` was superseded — the constructor hook registers the implemented factories, so re-registering would collide (`Dictionary.Add` duplicate). Card tests exercise the production path as-is instead.
+- Commit `c67f471d` (leg 3):
+  - `src/OpenClaw.Tray.WinUI/A2UI/Rendering/Renderers/DataGrid.cs` (new, reserved path): the adapter. The bound grid model renders as a native table — title, ordered columns, ordered rows, cells matched by `field_id` — and rebuilds whenever the data binding or an action label changes, keyed by `row.id`, so a surviving row keeps its identity. Each row action button dispatches `{"event":{name, context:{row_id}}}` through the mount, the same payload the web and Apple targets send. Bound action labels resolve reactively and only usable labels render buttons, as the web control does; a row action's focus returns to its replacement button after a rebuild, and focus is never stolen from a live control outside the grid.
+  - `Rendering/TertiumCatalog.cs`: `Install` now registers the `DataGrid` factory alongside `VisibilityContainer`; the schema already declared it.
+  - `Tests/WinUI.Tests/DataGridTests.cs` and `Tests/WinUI.Tests/Fixtures/DataGrid/` (new, reserved paths): the card test. Its fixture mirrors the compiler's grid screen check: one literal and one bound action label, two rows, nested cell writes, row removal, and deleteSurface.
 
 Checks on the host (interactive desktop session):
 
 - `A2UI_CARD=VisibilityContainer dotnet run --project Tests/WinUI.Tests`: PASS — the subject mounts through the Tertium catalog; the child stays mounted while hidden; focus leaves the hidden subtree (it lands on the outer Button); the model keeps the flag; the bound child text updates while hidden; re-showing restores layout without pulling focus back; teardown is clean.
-- Regression after the constructor change: `A2UI_CARD=Button`, `A2UI_CARD=Modal`, and `A2UI_CARD=Divider` all PASS.
+- `A2UI_CARD=DataGrid dotnet run --project Tests/WinUI.Tests`: PASS — the subject mounts through the Tertium catalog; title, headers, row labels, and cells render in model order; both action labels render per row with the web control's `"${label}: ${row}"` names; clicks on two rows dispatch envelopes whose contexts are the distinct stable payloads `{"row_id":"r1"}` and `{"row_id":"r2"}`; a nested cell write rebuilds the table, replaces the button instances, and returns focus to the replacement button; the bound label updates every row; a removed row drops its buttons; teardown is clean.
+- Regression after the catalog change: `A2UI_CARD=Button`, `A2UI_CARD=Modal`, and `A2UI_CARD=Divider` all PASS, and the renderer's full default suite (`dotnet run --project Tests/WinUI.Tests` without `A2UI_CARD`) exits 0 with the integrated checks passing. The Button/Divider cards require `A2UI_TEST_IMAGES` to be set to a directory; without it they abort on the screenshot capture, which is an environment prerequisite, not a failure.
 
 Open checks after this increment:
 
-- `DataGrid` and `Sheet` adapters at the reserved paths, each passing its own card test before the next starts.
+- The `Sheet` adapter at the reserved path, passing its own card test.
 - The `windows` entry in `crates/tertium-compiler/support/renderers.json` extended to the Tertium catalog — `verified` only once every card test and the screens below pass.
 - Real-window verification: visibility toggling moves focus like the web control (needs a probe app page that uses the Tertium catalog; the current probe session is Basic-only), grid row actions resolve distinct payloads, and the sheet opens and returns focus.
 
