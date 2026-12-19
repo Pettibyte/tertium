@@ -152,11 +152,12 @@ pub struct LiveNws {
 }
 
 impl LiveNws {
-    /// Only the iOS simulator can redirect requests through `TERTIUM_NWS_BASE`.
+    /// The iOS simulator and the Windows host can redirect requests through
+    /// `TERTIUM_NWS_BASE` so their offline harnesses reach the fixtures.
     /// Devices and browsers always use the production API.
     #[cfg(not(test))]
     pub fn from_env() -> Self {
-        #[cfg(all(target_os = "ios", target_env = "sim"))]
+        #[cfg(any(all(target_os = "ios", target_env = "sim"), target_os = "windows"))]
         if let Ok(base) = std::env::var("TERTIUM_NWS_BASE") {
             return Self::at(&base);
         }
@@ -392,7 +393,8 @@ fn observation_from(body: &Value, station: &str) -> Option<Observation> {
     })
 }
 /// The NWS source the pages use. Production builds use the live API, with
-/// the native `TERTIUM_NWS_BASE` seam for the iOS simulator harness.
+/// the native `TERTIUM_NWS_BASE` seam for the iOS simulator and Windows
+/// host harnesses.
 #[cfg(not(test))]
 pub fn source() -> LiveNws {
     LiveNws::from_env()

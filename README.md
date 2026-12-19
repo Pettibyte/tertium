@@ -4,7 +4,7 @@ Tertium is a write-once, run-everywhere UI framework. It uses [A2UI](https://www
 
 ## Status
 
-Pre-alpha. Tertium works! The weather sample is a legitimate application that hits a real API, uses local storage, localization, and proves the patterns. iOS, Web, and macOS work great. See screenshots of the weather [iOS app](docs/screenshots/seattle-ios.png), [web app](docs/screenshots/ny-web.png), and [macOS app](docs/screenshots/chicago-macos.png). 
+Pre-alpha. Tertium works! The weather sample is a legitimate application that hits a real API, uses local storage, localization, and proves the patterns. iOS, Web, and macOS work great. See screenshots of the weather [iOS app](docs/screenshots/seattle-ios.png), [web app](docs/screenshots/ny-web.png), and [macOS app](docs/screenshots/chicago-macos.png). Windows also runs the weather sample, through the OpenClaw WinUI 3 renderer consumed in place as a preview; the [Windows target plan](specs/windows-target.md) records how and [windows-status.md](specs/windows-status.md) the evidence. Windows is a first pass on one machine: no packaging, no ARM64, and no parity claim with the supported targets. 
 
 ### Next Steps 
 - Android blocked on A2UI 1.0.0 release (currently at 1.0.0-alpha03 as of December 2026).
@@ -15,7 +15,7 @@ Pre-alpha. Tertium works! The weather sample is a legitimate application that hi
 ## Start here
 
 1. [Read the docs](https://pettibyte.github.io/tertium) for v0.1 pre-alpha
-2. [Look over the Weather app sample](samples/weather/) which runs on web, iOS, macOS. 
+2. [Look over the Weather app sample](samples/weather/) which runs on web, iOS, macOS, and Windows (first pass). 
 3. [Read the manifesto for motivation and inspiration](https://pettibyte.github.io/tertium/Manifesto.html)
 4. Read [Tertium v1 design](specs/Tertium-Design.md) for scope and release criteria.
 5. Read the [v1 development plan](specs/Plan.md) for the build sequence and release checks. 

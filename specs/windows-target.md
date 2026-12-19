@@ -142,8 +142,8 @@ Goal: the [Weather sample](../samples/weather/) builds, runs, and behaves on Win
 - [x] Build the `ttm build windows` generator: emit an unpackaged WinUI 3 project (csproj, `App.xaml` with `XamlControlsResources`, window shell) from the checked app, mirroring what the iOS and macOS generators emit. Wire the generated session factory through the Phase 2 bridge; the generated app exports `tertium_windows_open` the way the Apple targets export `tertium_ios_open`.
 - [x] Implement the host request surface the sample needs: typed storage `get`/`set`/`remove` and outbound HTTP for the NWS API, replacing the Web `localStorage` and fetch adapters with a Windows implementation behind the same session request boundary.
 - [x] Add the `languageTag` batch handling so label rebuilds work without a second locale.
-- [ ] Run the Weather journey on Windows: add and remove saved locations, language change rebuilds labels without a weather request, theme applies, offline NWS fixtures still drive the states, storage restores across sessions. Record manual screen-reader checks as open, as the other status docs do.
-- [ ] Update the [README](../README.md) status to note Windows support and link this plan. Do not claim parity with the supported targets.
+- [x] Run the Weather journey on Windows: add and remove saved locations, language change rebuilds labels without a weather request, theme applies, offline NWS fixtures still drive the states, storage restores across sessions. Record manual screen-reader checks as open, as the other status docs do.
+- [x] Update the [README](../README.md) status to note Windows support and link this plan. Do not claim parity with the supported targets.
 
 Exit criterion: the Weather sample runs on Windows with routing, storage, localization, and the NWS flow working against the fixtures, and its journey checks recorded in `specs/windows-status.md`.
 

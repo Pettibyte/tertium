@@ -163,7 +163,7 @@ Checks still open by later phases: everything in Phase 5 of the plan, minus what
 
 ## Phase 5 — Weather sample on Windows
 
-Status: in progress, started on the host 2026-12-19 (leg 6). Increment 1 opens the control contract's package gate; increment 2 (leg 7) lands the `ttm build windows` generator. The request surface, `languageTag` handling, journey, and README remain.
+Status: in progress, started on the host 2026-12-19 (leg 6). Increment 1 opens the control contract's package gate; increment 2 (leg 7) lands the `ttm build windows` generator; increment 3 (leg 8) lands the host request surface and batch presentation; increment 4 (leg 9) runs the Weather journey against the offline fixtures and updates the README. The fresh-context final review remains.
 
 Increment 1 — the control contract carries the Windows target:
 
@@ -230,3 +230,27 @@ Checks (host, interactive desktop session — the human was actively using the m
 - Environment notes, recorded not fixed: screenshots needed the `AttachThreadInput` foreground trick because the human's session held the foreground, and `PrintWindow` refuses the WinUI compositor window; the UIA tree lags realization after navigation until a window state change (minimize/restore) forces it, so the journey scripts settle the window before querying; `HasKeyboardFocus` reads False while the human's window holds focus — the same class of environmental limitation as the Phase 4 keystroke re-run.
 
 Open items for the remaining Phase 5 work: the Weather journey recorded end to end (add and remove saved locations driven, offline NWS fixture states, storage restoration written up), and the README status update. The Phase 4 open checks above stay open.
+Increment 4 — the Weather journey and the offline NWS seam (leg 9):
+
+- The sample's NWS seam now reaches the fixtures on Windows. `LiveNws::from_env` in `samples/weather/src/nws.rs` honors `TERTIUM_NWS_BASE` on `target_os = "windows"` as well as the iOS simulator, so the journey runs the app against the bundled fixtures through the same local fixture server the iOS harness uses (`samples/ios-probe/fixture-server.py`, which serves `fixtures/nws` and enforces the native identification header the session sends). Devices and browsers keep the production API; the sample's own tests still serve fixtures from the Rust test server.
+- Renderer fix, recorded per the coupling rule: commit `41d19a09` on `a2ui-1.0`, on top of `35b01738`. `VisibilityContainer` handed its parent a view that collapsed whenever the bound flag started false. The container row planners (`ColumnAdapter.Rebuild`, and the same skip in `Row.cs`) drop Collapsed children when they rebuild, and a child's visibility change never re-runs that rebuild — so a container hidden at creation never re-entered layout. The Weather location page mounts both of its root children as VisibilityContainers, so on Windows the whole surface rendered empty. The adapter now hands the parent a slot that stays visible and carries the bound collapse on an inner wrapper; the change stays inside the Phase 4 reserved adapter path. The card test now mounts the production `ColumnAdapter` as the Column substitute and adds a hidden-at-creation regression (a container whose flag starts false keeps a visible slot in the plan and enters layout when the model shows it); the renderer's full default suite exits 0.
+- How the diagnosis went, for the record: the session side was proven correct first (`page_1::tests::location_flows_against_the_fixture_server` passes), then a host push log proved the full report — observation plus fourteen periods — reached the renderer (its diagnostics logged fourteen "Image blocked" warnings for the fixture icons), while host-side panel introspection showed the surface root as an empty grid. That split (messages applied, visual tree empty) is what pointed at the row planner's Collapsed skip. The host's temporary diagnostics and panel dump were removed before commit.
+- The journey lives in `samples/weather/verify-journey.ps1`: UI-Automation-driven, offline against the fixture server, owning the server's lifecycle and refusing a port that is already in use. All ten steps passed on the host (`JOURNEY=PASS`):
+  1. A clean first launch seeds the five cities in order and writes them through the storage boundary.
+  2. The add sheet saves a sixth city (Denver) and the row appears.
+  3. Seattle's page renders the fixture report: observation, its timestamp mark, and the forecast; the fixture server's request log shows the points, forecast, stations, and observation paths.
+  4. Chicago renders its fixture report beside the observation.
+  5. New York — unmapped by the fixture server — drives the no-coverage state.
+  6. The delete removes the added city's row.
+  7. A restart restores the stored list; the deleted city stays deleted.
+  8. The language change (picker → Español → apply) rebuilds the labels in Spanish with no weather request: the fixture server's request count is unchanged across the change (10 → 10).
+  9. The theme toggle states its new mode and the host log records the write (`storageSet ok`).
+  10. A second restart restores language, list, and theme together.
+  Screenshots: `weather-journey-01-home-en.png` through `weather-journey-10-restored-es-dark.png` under `specs/windows-screenshots/`.
+- Platform mappings recorded, not fixed:
+  - The shared python fixture server serves `broken/observation.json` for KORD, so the observation-failure retry state is not reachable through it; the sample's session tests drive that state against the Rust test server, which maps KORD to a missing file. The Windows journey drives the success states (Seattle, Chicago) and the no-coverage state (New York) offline.
+  - The renderer blocks image media by default, so the fixture report renders text-only; icons are not part of the journey checks.
+  - The cache's "Updated" mark renders only while a stale section refreshes; a fresh cache renders without it, so the journey asserts the observation's timestamp mark instead.
+- Environment notes, recorded not fixed: the journey settles the window (minimize/restore) between UIA polls because the tree lags realization after navigation; screenshots use the `AttachThreadInput` foreground trick because `PrintWindow` refuses the WinUI compositor window; the human was actively using the desktop during the leg, the same environmental class leg 8 recorded.
+- Checks: `cargo test` in `samples/weather` passes (54 tests) after the seam edit; the renderer card test `A2UI_CARD=VisibilityContainer` passes with the regression; the renderer's full default suite exits 0; `ttm build windows` on Weather builds and publishes `dist/windows/TertiumApp.exe`; the journey above passes end to end.
+- Open items: the screen-reader checks stay open, as the other status docs record, and the Phase 4 open checks above stay open. The README status update and the fresh-context final review remain.
