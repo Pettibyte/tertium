@@ -62,7 +62,15 @@ fn matched(checkout: &Path, packages: &[Package], targets: &[String]) -> Result<
         let expected = checkout.join(source).join("Cargo.toml");
         let mut found = false;
         for pkg in packages.iter().filter(|pkg| pkg.name == name) {
-            if pkg.version != release || pkg.manifest_path != expected {
+            // Cargo reports manifest paths in a platform-dependent form; on
+            // Windows they may lack the `\\?\` prefix that canonicalize adds.
+            // Normalize both sides so a plain path never reads as a second
+            // checkout. Unreadable paths keep their reported form.
+            let actual = pkg
+                .manifest_path
+                .canonicalize()
+                .unwrap_or_else(|_| pkg.manifest_path.clone());
+            if pkg.version != release || actual != expected {
                 return Err(format!(
                     "Mixed Tertium build: {name} {} at {}. Use {release} from {}",
                     pkg.version,

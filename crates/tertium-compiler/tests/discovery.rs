@@ -313,6 +313,17 @@ fn accepts_macos_target_and_carries_bundle_id() {
 }
 
 #[test]
+fn accepts_windows_target() {
+    // Windows has no manifest identity key: the
+    // first pass is one unpackaged app on one machine, so discovery only
+    // needs to accept the target.
+    let dir = app(r#"{"name":"Test","targets":["windows"]}"#);
+    pair(dir.path(), "index");
+    let project = discover(dir.path()).unwrap();
+    assert_eq!(project.targets, ["windows"]);
+}
+
+#[test]
 fn rejects_invalid_manifests() {
     for (manifest, expected) in [
         ("{", "EOF"),

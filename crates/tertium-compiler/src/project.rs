@@ -242,7 +242,9 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     }
     let mut targets = BTreeSet::new();
     for target in &manifest.targets {
-        if !matches!(target.as_str(), "web" | "android" | "ios" | "macos") {
+        // Windows needs no manifest identity key until packaging exists.
+        // See specs/windows-target.md.
+        if !matches!(target.as_str(), "web" | "android" | "ios" | "macos" | "windows") {
             return Err(format!("unknown target {target:?}"));
         }
         if !targets.insert(target.as_str()) {
