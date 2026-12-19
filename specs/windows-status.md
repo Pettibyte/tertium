@@ -36,7 +36,7 @@ Test results on the host:
 Open checks:
 
 - [x] `specs/windows-status.md` environment block finalized once the renderer commit is first consumed by a build (Phase 1): the probe build consumed `f26b43af` unchanged.
-- [ ] `ttm check` end to end on a scratch app with `"targets": ["windows"]` (rides with Phase 3's probe session app).
+- [x] `ttm check` end to end on a scratch app with `"targets": ["windows"]` (rides with Phase 3's probe session app).
 
 ## Phase 1 — Renderer probe
 
@@ -80,4 +80,34 @@ Status: passed on 2026-12-19 on the host.
 
 Open checks after Phase 2: none beyond the phase list; the host-side consumer lands in Phase 3.
 
-Checks still open by later phases: everything in Phases 3 through 5 of the plan.
+## Phase 3 — Session-wired host
+
+Status: passed on 2026-12-19 on the host. One Tertium app runs end to end on Windows: UI actions reach Rust, Rust batches reach the screen.
+
+What was built:
+
+- `samples/windows-probe/session`: a `ttm new` starter whose single page is the validation-form fixture. `ttm check` with `"targets": ["windows"]` generates the page wiring (this also closes the Phase 0 open check for `ttm check` end to end on a windows-targeted app). The app is hand-wired, not a Phase 5 generator output; the drift risk is recorded here and the generator lands in Phase 5.
+- The session crate exports `tertium_windows_open` over `tertium_windows_bridge::open_with`, and links the bridge rlib with `default-features = false` so the standalone `open` symbol never collides with the app's; the linked rlib re-exports `tertium_windows_dispatch/close/free`, so `tertium_app.dll` carries the whole matched-build ABI.
+- `crates/tertium-compiler`: the generated `pages.rs` now compiles `.tertium/registry.rs` for `target_os = "windows"` as well, so the session runtime builds for the Windows target. The `windows` entry in `support/renderers.json` (verified, Basic Catalog only) landed earlier than the plan's Phase 4 slot, because `ttm check` cannot gate a windows-targeted app without it; Phase 4 still owns the Tertium control adapters and their verification.
+- `hosts/windows/Host`: the WinUI 3 app. It owns the router, P/Invokes `tertium_app.dll` with an x64 platform target, and implements the loop: renderer peer envelope → owner-thread action event → `tertium_windows_dispatch` → batch messages pushed as JSONL lines. Wake callbacks post a registration number and resolve on the UI dispatcher; dispatch never runs inline. The build fails with a clear MSBuild error when the session DLL has not been built.
+
+Host findings recorded for later phases (renderer and session behavior, not host bugs):
+
+- The session rejects actions until the page is attached: the host dispatches `{"kind":"attached","pageInstanceId":…}` after the startup batch mounts, the way the Apple host attaches after the initial model.
+- `Mount.state` serializes camelCase: the variant is `"page"`, not `"Page"`.
+- The v1.0 model stays internal; the host verifies state through rendered text, as in Phase 1.
+- The UIA wrapper does not expose a readable caret index; draft survival across the patch is verified through the same control instance and value, and the caret position is a manual check.
+
+Results (all on the host, interactive desktop session, driven by `hosts/windows/Host/verify-uia.ps1`):
+
+- Startup mounts the validation form from the Rust session; the log shows the session started and no host requests.
+- Typing `AB` and submitting reaches Rust; the status renders `Enter at least three characters.` (the error fixture's value). The draft `AB` survives the patch in the same field instance.
+- Replacing the draft with `ABC` and submitting renders `Code accepted.` with the draft `ABC` kept.
+- Restart: closing the window ends the process; a fresh launch renders an empty status and a new session, so no stale messages are reused.
+- Screenshots: `specs/windows-screenshots/host-ab.png`, `host-abc.png`, `host-restart.png`.
+
+Open checks after Phase 3:
+
+- Caret position and screen-reader focus behavior are manual checks, recorded as open.
+
+Checks still open by later phases: everything in Phases 4 and 5 of the plan.

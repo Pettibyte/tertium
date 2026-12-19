@@ -11,6 +11,13 @@ repository.workspace = true
 # builds link the handle lifecycle and reuse `into_handle` without copying it.
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The standalone DLL exports its own `tertium_windows_open` over the built-in
+# factory. Matched app builds link the rlib with default features off and
+# export the symbol themselves, so the two definitions never meet one link.
+default = ["standalone"]
+standalone = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

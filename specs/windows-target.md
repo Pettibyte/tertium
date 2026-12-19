@@ -114,11 +114,11 @@ Exit criterion: the DLL builds for x64 on the host, and the lifecycle test passe
 
 Goal: one Tertium app runs end to end on Windows: UI actions reach Rust, Rust batches reach the screen.
 
-- [ ] Create the probe session app: a `ttm new` starter project with one page mirroring the validation-form fixture (a `TextField` bound to `/reference`, a `Button` submit action, a `/status` string). Run `ttm check` on the host to generate page wiring. This is hand-wired app code, not a generator output; record the drift risk in the status doc.
-- [ ] Wrap that app as a cdylib exposing an `open` closure for `into_handle`.
-- [ ] Add `hosts/windows/Host`: the WinUI 3 app that owns the router, loads the DLL via P/Invoke with `x64` platform target, and implements the peer-to-session-to-push loop above. Marshal wake callbacks to the UI dispatcher; never dispatch inline.
-- [ ] Verify the full loop: type `AB`, submit, and the action reaches Rust; `AB` yields the error fixture's `/status` value; `ABC` succeeds; the same field instance keeps draft and caret across the patch.
-- [ ] Verify a restart path: closing the window disposes the router and session; reopening does not reuse stale messages.
+- [x] Create the probe session app: a `ttm new` starter project with one page mirroring the validation-form fixture (a `TextField` bound to `/reference`, a `Button` submit action, a `/status` string). Run `ttm check` on the host to generate page wiring. This is hand-wired app code, not a generator output; record the drift risk in the status doc.
+- [x] Wrap that app as a cdylib exposing an `open` closure for `into_handle`.
+- [x] Add `hosts/windows/Host`: the WinUI 3 app that owns the router, loads the DLL via P/Invoke with `x64` platform target, and implements the peer-to-session-to-push loop above. Marshal wake callbacks to the UI dispatcher; never dispatch inline.
+- [x] Verify the full loop: type `AB`, submit, and the action reaches Rust; `AB` yields the error fixture's `/status` value; `ABC` succeeds; the same field instance keeps draft and caret across the patch.
+- [x] Verify a restart path: closing the window disposes the router and session; reopening does not reuse stale messages.
 
 Exit criterion: the validation-form behavior matches the fixture on Windows, apart from timestamps.
 

@@ -17,5 +17,11 @@
     "renderer": "SwiftUI",
     "version": "v0.13.0+swift",
     "catalogs": ["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]
+  },
+  "windows": {
+    "verified": true,
+    "renderer": "A2UI.WinUI",
+    "version": "0.8.0-preview.1+a2ui-1.0-f26b43af",
+    "catalogs": ["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"]
   }
 }

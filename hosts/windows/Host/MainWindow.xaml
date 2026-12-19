@@ -1,0 +1,16 @@
+<Window
+    x:Class="WindowsHost.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Windows Host">
+    <ScrollViewer>
+        <StackPanel Padding="16" Spacing="8">
+            <TextBlock Text="Tertium session host" Style="{StaticResource TitleTextBlockStyle}" />
+            <!-- The router mounts each surface root here, keyed by surface ID. -->
+            <StackPanel x:Name="Surfaces" />
+            <!-- Session diagnostics for evidence capture. -->
+            <TextBlock x:Name="Log" AutomationProperties.AutomationId="host-log"
+                       TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
+        </StackPanel>
+    </ScrollViewer>
+</Window>

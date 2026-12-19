@@ -26,9 +26,11 @@ fn log_diagnostic(message: &str) {
 
 /// The standalone session: one routed page with the validation-form shape,
 /// mirroring the fixture the session targets test against.
+#[cfg(feature = "standalone")]
 const FORM: &str = r#"{"version":"1.0","createSurface":{"surfaceId":"shared_form","catalogId":"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json","components":[{"id":"root","component":"Text","text":"shared form"}]}}"#;
 
 /// One typed action input, mirroring the validation-form fixture.
+#[cfg(feature = "standalone")]
 #[derive(serde::Deserialize)]
 struct Input {
     reference: String,
@@ -36,6 +38,7 @@ struct Input {
 
 /// Open the built-in minimal session for the standalone DLL. Matched app
 /// builds replace this entry point with their own exported `open`.
+#[cfg(feature = "standalone")]
 fn default_open(wake: Arc<dyn Fn() + Send + Sync>) -> Result<TertiumAppSession, SessionError> {
     use std::{cell::RefCell, rc::Rc};
     use tertium_session::{AccessDecision, RouteSpec};
@@ -76,6 +79,7 @@ fn default_open(wake: Arc<dyn Fn() + Send + Sync>) -> Result<TertiumAppSession, 
 /// # Safety
 /// `session_id` must be null or writable for one u32. `wake` must remain callable
 /// from any thread even after close and must only schedule deferred delivery.
+#[cfg(feature = "standalone")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tertium_windows_open(
     registration: u64,
@@ -85,6 +89,20 @@ pub unsafe extern "C" fn tertium_windows_open(
     // The callback can race with close. The host resolves the number on the UI dispatcher.
     // SAFETY: into_handle documents the same caller contract; forward the arguments verbatim.
     unsafe { into_handle(default_open, registration, wake, session_id) }
+}
+
+/// Build the Windows open path over an app-supplied compiled-session factory.
+/// Matched app builds export `tertium_windows_open` by calling this, the way
+/// Apple targets call `into_handle`; linking this crate into the app cdylib is
+/// also what re-exports the lifecycle symbols below.
+pub fn open_with(
+    open: impl FnOnce(Arc<dyn Fn() + Send + Sync>) -> Result<TertiumAppSession, SessionError>,
+    registration: u64,
+    wake: Option<extern "C" fn(u64)>,
+    session_id: *mut u32,
+) -> *mut TertiumAppSession {
+    // SAFETY: into_handle documents the same caller contract; this wrapper only forwards.
+    unsafe { into_handle(open, registration, wake, session_id) }
 }
 
 /// Return the session codec's batch verbatim, an input rejection, or null on failure.

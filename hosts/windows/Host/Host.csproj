@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- Mirror the renderer tree's Directory.Build.props language settings,
+         which do not apply outside that checkout. -->
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The probe session app is a cargo-built cdylib; the build must fail
+         with a clear message when it has not been built yet. -->
+    <SessionDll>$(MSBuildThisFileDirectory)..\..\..\samples\windows-probe\session\target\x86_64-pc-windows-msvc\release\tertium_app.dll</SessionDll>
+  </PropertyGroup>
+  <Target Name="RequireSessionDll" BeforeTargets="Build">
+    <Error Condition="!Exists('$(SessionDll)')"
+           Text="Missing session DLL: $(SessionDll). Build it first: cd samples/windows-probe/session; cargo build --release --target x86_64-pc-windows-msvc" />
+  </Target>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
+    <!-- The sibling OpenClaw checkout supplies the renderer. A missing or moved
+         checkout fails the build with a clear MSBuild error. -->
+    <ProjectReference Include="..\..\..\..\openclaw-windows-node\src\OpenClaw.Tray.WinUI\A2UI\A2UI.WinUI.csproj" />
+    <Content Include="$(SessionDll)" Link="tertium_app.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

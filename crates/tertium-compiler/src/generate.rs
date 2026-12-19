@@ -237,7 +237,8 @@ fn app_rust(generated: &Path, project: &Project) -> Result<(), String> {
                 test,
                 target_arch = "wasm32",
                 target_os = "ios",
-                target_os = "macos"
+                target_os = "macos",
+                target_os = "windows"
             ))]
             include!(concat!(env!("CARGO_MANIFEST_DIR"), "/.tertium/registry.rs"));
         }
