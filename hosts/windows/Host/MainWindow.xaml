@@ -3,9 +3,20 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Windows Host">
-    <ScrollViewer>
+    <ScrollViewer x:Name="Root">
         <StackPanel Padding="16" Spacing="8">
-            <TextBlock Text="Tertium session host" Style="{StaticResource TitleTextBlockStyle}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <!-- The drawer toggle; the session's drawer labels name it. -->
+                <Button x:Name="DrawerToggle" Click="OnDrawerToggle"
+                        Content="&#xE700;" FontFamily="{StaticResource SymbolThemeFontFamily}"
+                        AutomationProperties.Name="Open navigation" />
+                <TextBlock Text="Tertium session host" Style="{StaticResource TitleTextBlockStyle}"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+            <!-- Drawer: one button per session drawer route, rebuilt from the
+                 session's drawer labels. The session, not the drawer, checks access. -->
+            <StackPanel x:Name="DrawerRoutes" Visibility="Collapsed" Spacing="4"
+                        AutomationProperties.Name="Navigation" />
             <!-- The router mounts each surface root here, keyed by surface ID. -->
             <StackPanel x:Name="Surfaces" />
             <!-- Session diagnostics for evidence capture. -->

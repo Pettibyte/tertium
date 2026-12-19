@@ -4,7 +4,9 @@
 # specs/windows-status.md. Run with the host window open:
 #   powershell -NoProfile -ExecutionPolicy Bypass -STA -File verify-uia.ps1
 param(
-    [string]$HostDir = "C:\workspaces\tertium-ui\hosts\windows\Host\bin\Release\net10.0-windows10.0.22621.0\win-x64"
+    [string]$HostDir = "C:\workspaces\tertium-ui\samples\windows-probe\session\dist\windows",
+    # The generated host process is TertiumApp.exe; a dev build of this folder is Host.exe.
+    [string]$ProcessName = "TertiumApp"
 )
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -21,7 +23,7 @@ $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
 if ($null -eq $win) { throw "window not found" }
 
 $shell = New-Object -ComObject WScript.Shell
-$shell.AppActivate((Get-Process Host).Id) | Out-Null
+$shell.AppActivate((Get-Process $ProcessName).Id) | Out-Null
 Start-Sleep -Milliseconds 500
 
 $editCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "Reference code")
@@ -92,9 +94,9 @@ Write-Output "LOG=$(ReadText 'host-log')"
 
 # 5. Restart: closing the window ends the process; a fresh launch must not
 # reuse stale messages. The status starts empty and the form renders again.
-Stop-Process -Name Host -Force
+Stop-Process -Name $ProcessName -Force
 Start-Sleep -Seconds 2
-Start-Process -FilePath (Join-Path $HostDir "Host.exe")
+Start-Process -FilePath (Join-Path $HostDir "$ProcessName.exe")
 Start-Sleep -Seconds 8
 $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
 if ($null -eq $win) { throw "window not found after restart" }
