@@ -163,7 +163,7 @@ Checks still open by later phases: everything in Phase 5 of the plan, minus what
 
 ## Phase 5 — Weather sample on Windows
 
-Status: in progress, started on the host 2026-12-19 (leg 6). Increment 1 opens the control contract's package gate; increment 2 (leg 7) lands the `ttm build windows` generator; increment 3 (leg 8) lands the host request surface and batch presentation; increment 4 (leg 9) runs the Weather journey against the offline fixtures and updates the README. The fresh-context final review remains.
+Status: complete on the host. Increment 1 (leg 6) opens the control contract's package gate; increment 2 (leg 7) lands the `ttm build windows` generator; increment 3 (leg 8) lands the host request surface and batch presentation; increment 4 (leg 9) runs the Weather journey against the offline fixtures and updates the README; the fresh-context final review passed in leg 10 (recorded below).
 
 Increment 1 — the control contract carries the Windows target:
 
@@ -253,4 +253,13 @@ Increment 4 — the Weather journey and the offline NWS seam (leg 9):
   - The cache's "Updated" mark renders only while a stale section refreshes; a fresh cache renders without it, so the journey asserts the observation's timestamp mark instead.
 - Environment notes, recorded not fixed: the journey settles the window (minimize/restore) between UIA polls because the tree lags realization after navigation; screenshots use the `AttachThreadInput` foreground trick because `PrintWindow` refuses the WinUI compositor window; the human was actively using the desktop during the leg, the same environmental class leg 8 recorded.
 - Checks: `cargo test` in `samples/weather` passes (54 tests) after the seam edit; the renderer card test `A2UI_CARD=VisibilityContainer` passes with the regression; the renderer's full default suite exits 0; `ttm build windows` on Weather builds and publishes `dist/windows/TertiumApp.exe`; the journey above passes end to end.
-- Open items: the screen-reader checks stay open, as the other status docs record, and the Phase 4 open checks above stay open. The README status update and the fresh-context final review remain.
+- Open items: the screen-reader checks stay open, as the other status docs record, and the Phase 4 open checks above stay open.
+
+Final review (leg 10, attempt 1 of at most three):
+
+- Scope: the whole relay result against the charter and the plan, at tertium-ui `f8d9819` and renderer `41d19a09`.
+- Corroborating checks the reviewer re-ran on the clean tree at those commits: `cargo test -p tertium-windows-bridge` 3 passed; `cargo test -p tertium-controls` 2 passed, including the windows adapter-pointer pin; `cargo test -p tertium-compiler --test starter` 3 passed, including the windows registry export. Structural spot checks confirmed on disk: the `TERTIUM_NWS_BASE` seam, `HostRequests.cs`, the `ttm build windows` generator and template, the `languageTag` batch handling, the registry's `tertium_windows_open` export, the ten journey screenshots, and the packet's Git exclusion. The renderer checkout is clean at `41d19a09` and every renderer-side change is recorded above.
+- Findings, both record hygiene rather than implementation, corrected in this leg's commit:
+  - The increment-4 open-items line above claimed the README update remained; the README landed in `f8d9819` and the line was stale. Corrected.
+  - The `windows` entry's version suffix in `crates/tertium-compiler/support/renderers.json` still named `35b01738`. The suffix tracks the consumed renderer commit by the Phase 4 convention, the consumed commit is now `41d19a09`, and no code or test pins the string (only the web entry is pin-tested), so the entry now names `41d19a09`.
+- Verdict: approved. Every plan item is implemented and recorded; the Weather journey's checks are recorded with screenshots; no concrete, evidence-backed in-scope blocker remains. The open checks stay open by design: the screen-reader checks per the plan, and the Phase 4 keystroke re-run waits on an unlocked desktop.
