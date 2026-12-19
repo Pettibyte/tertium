@@ -1,6 +1,6 @@
 {
   "name": "weather",
-  "targets": ["web", "ios", "macos"],
+  "targets": ["web", "ios", "macos", "windows"],
   "ios": { "bundleId": "org.tertium.weather" },
   "macos": { "bundleId": "org.tertium.weather" },
   "initialize": true,

@@ -159,4 +159,25 @@ Open checks after Phase 4:
 - The web sheet dismisses on a backdrop click when dismissible; the WinUI overlay has no backdrop-click target (the dialog scrim does not receive clicks), so dismissal is the dismiss button and Escape only. Recorded as a platform mapping, not a gap to fix in the first pass.
 - Screen-reader focus behavior is not exercised; recorded as open, as the other status docs do.
 
-Checks still open by later phases: everything in Phase 5 of the plan.
+Checks still open by later phases: everything in Phase 5 of the plan, minus what the Phase 5 section below records as closed.
+
+## Phase 5 — Weather sample on Windows
+
+Status: in progress, started on the host 2026-12-19 (leg 6). The first increment opens the control contract's package gate; the generator, request surface, `languageTag` handling, journey, and README remain.
+
+Increment 1 — the control contract carries the Windows target:
+
+- The `#[control]` macro accepts a `windows` target key, and all three Tertium controls (`VisibilityContainer`, `DataGrid`, `Sheet`) declare their WinUI adapter pointers into the sibling renderer checkout: `../../../openclaw-windows-node/src/OpenClaw.Tray.WinUI/A2UI/Rendering/Renderers/<Name>.cs` (package-relative from `crates/tertium-controls`).
+- Design decision — the in-place renderer. The WinUI renderer is consumed from the sibling checkout by project reference, so its sources are not a build input for this workspace. The `windows` entry in `crates/tertium-compiler/support/renderers.json` carries `"in_place": true`, and `resolve_component` records the package-joined pointer without requiring the file to exist locally. Leg 5 rejected baking the sibling path in as build-time coupling for every target's build; this keeps that rejection: the pointer is recorded for extraction and documentation, but a machine without the sibling checkout can still check and build every other target, and a windows build fails at the MSBuild project reference with a clear error, as the plan's risk section expects. The portable contract crate cannot break on machines without the sibling (the devcontainer), because the contract helper embeds the Tertium catalog unconditionally for every app.
+- Alternatives considered and rejected: requiring the sibling file at registration (breaks `ttm check` for every app on machines without the sibling); making the existence check target-aware for all targets (a broader behavior change that would also weaken ios/macos declaration hygiene for unselected targets); recording a renderer-relative path with the sibling root in `renderers.json` (splits the coupling knowledge across two files for no gain).
+- `samples/weather/tertium.json` now targets `["web", "ios", "macos", "windows"]`; the plan's first Phase 5 checkbox is ticked. Weather uses `VisibilityContainer` and `Sheet` on its screens; `DataGrid` is catalog-declared but unused by Weather, and its windows entry keeps the catalog complete.
+- The wire catalog is unchanged: implementations are private metadata, and a before/after diff of `cargo run --bin tertium-contract` in `samples/windows-probe/session` shows the `catalog` document byte-identical with only the three private `windows` pointers added. `TertiumCatalog.cs` needs no re-extraction; the renderer checkout is untouched, still at `35b01738`.
+
+Checks (host, interactive desktop session):
+
+- `cargo test -p tertium-controls`: catalog tests pass, including the new pin that every control's windows pointer points into the sibling renderer checkout.
+- `cargo test -p tertium-compiler --no-fail-fast`: discovery 10 passed / 4 failed — the same four pre-existing Windows-illegal-filename failures recorded in Phase 0, unchanged; the new `accepts_an_in_place_renderer_without_local_sources` passes. screens 19 passed, starter 2 passed, walker 4 passed, ttm unit 9 passed. No new failures.
+- `ttm check` in `samples/weather` with the windows target: `Checked 3 screen(s)`. `ttm check` in `samples/windows-probe/session`: `Checked 1 screen(s)`.
+- `cargo check --workspace`: clean. Run under a separate target directory because two `rust-analyzer-proc-macro-srv` processes held a stale build-artifact lock (`LNK1104`) — environmental, not a code issue; the user's processes were left alone.
+
+Open items for the remaining Phase 5 work: the `ttm build windows` generator, the host request surface (typed storage and outbound HTTP for NWS), `languageTag` batch handling, the Weather journey on Windows, and the README status update. The Phase 4 open checks above stay open.

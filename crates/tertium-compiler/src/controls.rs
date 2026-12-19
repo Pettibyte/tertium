@@ -46,6 +46,14 @@ pub struct RendererSupport {
     pub version: Option<String>,
     /// Built-in catalog identifiers supported by this host.
     pub catalogs: BTreeSet<String>,
+    /// Whether the renderer's sources live outside this checkout and are consumed
+    /// by project reference instead of copied. Implementation pointers for such
+    /// a target are recorded for extraction but are not required to resolve on
+    /// every machine, so a missing sibling checkout cannot break unrelated
+    /// targets. See the "consume the renderer in place" decision in
+    /// specs/windows-target.md.
+    #[serde(default)]
+    pub in_place: bool,
 }
 
 impl RendererSupport {
@@ -177,6 +185,14 @@ fn resolve_component(root: &Path, component: &mut ControlComponent) -> Result<()
             return Err(format!("target {target}: expected a package-relative path"));
         }
         let source = root.join(&*path);
+        if renderer_support()[target].in_place {
+            // An in-place renderer is consumed from a sibling checkout by project
+            // reference, so its sources are not a build input for this workspace.
+            // Record the package-joined pointer without requiring the file here;
+            // a missing checkout fails at the project reference, not at check.
+            *path = source;
+            continue;
+        }
         if !source.is_file() {
             return Err(format!(
                 "target {target}: missing renderer file {}",

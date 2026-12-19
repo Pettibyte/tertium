@@ -324,6 +324,27 @@ fn accepts_windows_target() {
 }
 
 #[test]
+fn accepts_an_in_place_renderer_without_local_sources() {
+    // The Windows renderer is consumed from a sibling checkout by project
+    // reference (specs/windows-target.md), so its implementation pointer is
+    // recorded even when the checkout is absent on this machine. A missing
+    // checkout fails at the project reference, not at catalog registration.
+    let dir = app(r#"{"name":"Test","targets":["windows"]}"#);
+    pair(dir.path(), "index");
+    let package_root = dir.path().join("package");
+    fs::create_dir(&package_root).unwrap();
+    let catalog = json!({"$id":LOCAL,"catalogId":LOCAL,"protocolVersion":"1.0", "components":{
+        "Badge":{"type":"object", "properties":{"component":{"const":"Badge"}}}
+    }});
+    let package = json!({"root":package_root,"catalog":catalog,"components":{"Badge":{"implementations":{"windows":"../../../sibling/Badge.cs"}}}});
+    let mut project = discover(dir.path()).unwrap();
+    register_catalogs(&mut project, &[package]).unwrap();
+    // The pointer is recorded relative to the package root, not the app root.
+    let recorded = &project.controls[0].components["Badge"].implementations["windows"];
+    assert_eq!(*recorded, package_root.join("../../../sibling/Badge.cs"));
+}
+
+#[test]
 fn rejects_invalid_manifests() {
     for (manifest, expected) in [
         ("{", "EOF"),

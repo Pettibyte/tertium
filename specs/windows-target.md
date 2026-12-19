@@ -138,7 +138,7 @@ Exit criterion: every Tertium control used by the Weather sample renders and act
 
 Goal: the [Weather sample](../samples/weather/) builds, runs, and behaves on Windows like it does on web, iOS, and macOS.
 
-- [ ] Add `"windows"` to `samples/weather/tertium.json` targets.
+- [x] Add `"windows"` to `samples/weather/tertium.json` targets.
 - [ ] Build the `ttm build windows` generator: emit an unpackaged WinUI 3 project (csproj, `App.xaml` with `XamlControlsResources`, window shell) from the checked app, mirroring what the iOS and macOS generators emit. Wire the generated session factory through the Phase 2 bridge; the generated app exports `tertium_windows_open` the way the Apple targets export `tertium_ios_open`.
 - [ ] Implement the host request surface the sample needs: typed storage `get`/`set`/`remove` and outbound HTTP for the NWS API, replacing the Web `localStorage` and fetch adapters with a Windows implementation behind the same session request boundary.
 - [ ] Add the `languageTag` batch handling so label rebuilds work without a second locale.
