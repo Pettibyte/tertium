@@ -10,7 +10,8 @@ param(
     [string]$AppDir = "C:\workspaces\tertium-ui\samples\weather\dist\windows",
     # The iOS probe's fixture server, reused: it serves fixtures/nws with the
     # native identification header the session sends.
-    [int]$Port = 4398
+    [int]$Port = 4398,
+    [switch]$NoScreenshots
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient
@@ -22,7 +23,10 @@ $repo = "C:\workspaces\tertium-ui"
 $shots = Join-Path $repo "specs\windows-screenshots"
 New-Item -ItemType Directory -Force -Path $shots | Out-Null
 $serverLog = Join-Path $env:TEMP "weather-journey-fixture.log"
-$storage = Join-Path $env:LOCALAPPDATA "TertiumStorage"
+# Share only this run's store across restarts. Never delete the user's data.
+$storeId = [Guid]::NewGuid().ToString("N")
+$storage = Join-Path $env:TEMP "TertiumStorage-$storeId"
+$app = $null
 
 Add-Type @"
 using System;
@@ -76,10 +80,10 @@ try {
 
     # --- Window helpers ---------------------------------------------------
     $root = [System.Windows.Automation.AutomationElement]::RootElement
-    $winCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "Windows Host")
     $win = $null
 
     function FindWindow {
+        $winCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $app.Id)
         $w = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $winCond)
         if ($null -eq $w) { throw "window not found" }
         return $w
@@ -99,6 +103,7 @@ try {
     # PrintWindow refuses the WinUI compositor window, so capture the screen
     # over the window rect after forcing it to the foreground.
     function Shoot([string]$name) {
+        if ($NoScreenshots) { return }
         $hwnd = [IntPtr]$win.Current.NativeWindowHandle
         $fg = [Win32]::GetForegroundWindow()
         $target = [Win32]::GetWindowThreadProcessId($hwnd, [IntPtr]::Zero)
@@ -206,7 +211,9 @@ try {
     # --- Launch helpers ---------------------------------------------------
     function Launch {
         $env:TERTIUM_NWS_BASE = "http://127.0.0.1:$Port/"
-        Start-Process -FilePath $exe
+        $env:TERTIUM_TEST_STORAGE_ID = $storeId
+        try { $script:app = Start-Process -FilePath $exe -PassThru }
+        finally { Remove-Item Env:TERTIUM_TEST_STORAGE_ID }
         $script:win = $null
         Wait-Until "the window appears" { $script:win = FindWindow; $null -ne $script:win } 20000
         Settle
@@ -233,9 +240,7 @@ try {
 
     # --- The journey ------------------------------------------------------
     # 1. Clean first launch: the five seed cities, nothing deleted or added.
-    if (Test-Path $storage) { Remove-Item $storage -Recurse -Force }
-    Get-Process -Name "TertiumApp" -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 1
+    if (Test-Path $storage) { throw "Test storage is not empty" }
     Launch
     Wait-Until "the home renders" { (AllTexts) -contains "Saved locations" } 15000
     $texts = AllTexts
@@ -310,7 +315,7 @@ try {
     Shoot "weather-journey-06-deleted.png"
 
     # 7. Restart: the stored list restores, the deleted city stays deleted.
-    Stop-Process -Name "TertiumApp" -Force
+    Stop-Process -InputObject $app -Force
     Start-Sleep -Seconds 2
     Launch
     Wait-Until "the restored list" { (RowTitles).Count -ge 1 } 15000
@@ -368,7 +373,7 @@ try {
     Shoot "weather-journey-09-dark.png"
 
     # 10. Restart again: language, theme, and the list all restore together.
-    Stop-Process -Name "TertiumApp" -Force
+    Stop-Process -InputObject $app -Force
     Start-Sleep -Seconds 2
     Launch
     Wait-Until "the restored language" { (AllTexts) -join " " -like "*Ubicaciones guardadas*" } 15000
@@ -384,6 +389,7 @@ try {
     Write-Output "JOURNEY=PASS"
 }
 finally {
-    Get-Process -Name "TertiumApp" -ErrorAction SilentlyContinue | Stop-Process -Force
+    if ($app -and !$app.HasExited) { Stop-Process -InputObject $app -Force }
+    if (Test-Path $storage) { Remove-Item -LiteralPath $storage -Recurse -Force }
     if ($null -ne $server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
 }

@@ -551,6 +551,19 @@ fn checks_grid_shape_and_two_action_sources() {
     assert_eq!(sources["open"], "root");
     assert_eq!(sources["pin"], "root");
 
+    // Keep a matching handler in each case: only the name length changes.
+    for name in ["p", ""] {
+        let mut boundary = ui.clone();
+        boundary.pointer_mut(COMPONENTS).unwrap()[0]["actions"][1]["name"] = json!(name);
+        let mut named = descriptors.clone();
+        named["actions"][name] = named["actions"]["pin"].take();
+        named["actions"].as_object_mut().unwrap().remove("pin");
+        assert_eq!(
+            check_project_screen(&project, path, &boundary, &named).is_ok(),
+            !name.is_empty()
+        );
+    }
+
     for (pointer, bad, expected) in [
         (
             "/model/holdings/fields/0/summary",

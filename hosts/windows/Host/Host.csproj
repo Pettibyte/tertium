@@ -20,10 +20,12 @@
            Text="Missing session DLL: $(SessionDll). Build it first: cd samples/windows-probe/session; cargo build --release --target x86_64-pc-windows-msvc" />
   </Target>
   <ItemGroup>
+    <!-- Only the direct host exposes its peer to the windowless dispatcher test. -->
+    <InternalsVisibleTo Include="HostQueueTests" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
-    <!-- The sibling OpenClaw checkout supplies the renderer. A missing or moved
+    <!-- The sibling a2ui-winui checkout supplies the renderer. A missing or moved
          checkout fails the build with a clear MSBuild error. -->
-    <ProjectReference Include="..\..\..\..\openclaw-windows-node\src\OpenClaw.Tray.WinUI\A2UI\A2UI.WinUI.csproj" />
+    <ProjectReference Include="..\..\..\..\a2ui-winui\src\A2UI.WinUI.csproj" />
     <Content Include="$(SessionDll)" Link="tertium_app.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -28,3 +28,7 @@ The [Weather sample](https://github.com/Pettibyte/tertium/blob/main/samples/weat
 The macOS Add sheet presents the native sheet with its header title and single dismiss target:
 
 <img src="screenshots/add-sheet-macos.png" alt="The macOS Add sheet" width="520" style="max-width: 100%; height: auto;">
+
+### Windows - WinUI 3
+
+<img src="screenshots/seattle-windows.png" alt="The Windows app" width="520" style="max-width: 100%; height: auto;">

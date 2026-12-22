@@ -22,18 +22,17 @@ fn private_types_come_from_page_models() {
 
 #[test]
 fn every_control_points_at_a_windows_adapter() {
-    // The WinUI adapters live in the sibling renderer checkout consumed by
-    // project reference (specs/windows-target.md), not inside this package.
-    // The in-place target never requires the file locally, so this is the only
-    // place the pointers are pinned.
+    // The renderer supplies Basic. The control package ships its own native builders.
     let controls = &catalog()["components"];
     for name in ["VisibilityContainer", "DataGrid", "Sheet"] {
         let pointer = controls[name]["implementations"]["windows"]
             .as_str()
             .unwrap_or_else(|| panic!("{name} has no Windows implementation"));
+        assert_eq!(pointer, format!("windows/{name}.cs"));
         assert!(
-            pointer.starts_with("../../../openclaw-windows-node/"),
-            "{name}: Windows pointer {pointer} does not point into the sibling renderer checkout"
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(pointer)
+                .is_file()
         );
     }
 }

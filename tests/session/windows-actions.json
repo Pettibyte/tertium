@@ -1,0 +1,5 @@
+[
+  {"kind":"action","pageInstanceId":1,"name":"inspect","surfaceId":"form","sourceComponentId":"grid","context":{"row_id":"alpha"}},
+  {"kind":"action","pageInstanceId":1,"name":"inspect","surfaceId":"form","sourceComponentId":"grid","context":{"row_id":"beta"}},
+  {"kind":"action","pageInstanceId":1,"name":"dismiss","surfaceId":"form","sourceComponentId":"sheet","context":{}}
+]

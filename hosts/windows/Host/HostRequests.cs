@@ -64,9 +64,11 @@ public static class HostRequests
     }
 
     /// <summary>The per-user store directory, mirroring the Apple hosts' app-support folder.</summary>
-    private static string StorageDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "TertiumStorage");
+    private static string StorageDirectory =>
+        // The offline journey shares a fresh store across its own restarts only.
+        Guid.TryParseExact(Environment.GetEnvironmentVariable("TERTIUM_TEST_STORAGE_ID"), "N", out var testId)
+            ? Path.Combine(Path.GetTempPath(), $"TertiumStorage-{testId:N}")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TertiumStorage");
 
     /// <summary>
     /// Run one request and return its outcome. Never throws: a failed or

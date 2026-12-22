@@ -21,7 +21,7 @@
   </Target>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
-    <!-- The sibling OpenClaw checkout supplies the renderer. A missing or moved
+    <!-- The sibling a2ui-winui checkout supplies the renderer. A missing or moved
          checkout fails the build with a clear MSBuild error. -->
     <ProjectReference Include="/* RENDERER */" />
     <Content Include="$(SessionDll)" Link="tertium_app.dll" CopyToOutputDirectory="PreserveNewest" />

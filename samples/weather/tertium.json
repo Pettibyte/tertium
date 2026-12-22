@@ -1,6 +1,7 @@
 {
   "name": "weather",
   "targets": ["web", "ios", "macos", "windows"],
+  "media": { "hosts": ["api.weather.gov"] },
   "ios": { "bundleId": "org.tertium.weather" },
   "macos": { "bundleId": "org.tertium.weather" },
   "initialize": true,

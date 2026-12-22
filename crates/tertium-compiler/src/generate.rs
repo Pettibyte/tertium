@@ -443,6 +443,14 @@ fn surface_id(surface: &Value) -> &str {
         .unwrap_or_default()
 }
 
+/// Renders a canonicalized path for a Vite `/@fs/` URL. Windows' `canonicalize`
+/// prepends the `\\?\` verbatim prefix, which Vite cannot resolve, so strip it;
+/// non-Windows paths have no prefix and pass through unchanged.
+fn vite_fs_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
+}
+
 // The generated Vite root is .tertium/hosts/web. Use the original modules so
 // relative imports within an app control do not require a second package layout.
 pub(super) fn web_packages(project: &Project) -> Result<Vec<Value>, String> {
@@ -457,7 +465,7 @@ pub(super) fn web_packages(project: &Project) -> Result<Vec<Value>, String> {
             // Packages can live outside the app. Use Vite's explicit filesystem URL.
             let module = match path.strip_prefix(&project.root) {
                 Ok(relative) => Path::new("../../..").join(relative),
-                Err(_) => PathBuf::from(format!("/@fs/{}", path.display())),
+                Err(_) => PathBuf::from(format!("/@fs/{}", vite_fs_path(path))),
             };
             components.push(json!({
                 "name": js_literal(name)?,

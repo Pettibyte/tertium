@@ -242,7 +242,7 @@ fn rejects_equivalent_routes_and_reports_both_files() {
         let dir = app(WEB);
         pair(dir.path(), a);
         pair(dir.path(), b);
-        let error = discover(dir.path()).unwrap_err();
+        let error = discover(dir.path()).unwrap_err().replace('\\', "/");
         assert!(error.contains("route conflict"), "{error}");
         for stem in [a, b] {
             assert!(error.contains(&format!("app/{stem}.t.json")), "{error}");
@@ -260,7 +260,7 @@ fn rejects_colliding_rust_types_and_reports_both_sources() {
         let dir = app(WEB);
         pair(dir.path(), a);
         pair(dir.path(), b);
-        let error = discover(dir.path()).unwrap_err();
+        let error = discover(dir.path()).unwrap_err().replace('\\', "/");
         assert!(
             error.contains(&format!("generated route name {name}")),
             "{error}"
@@ -279,6 +279,8 @@ fn rejects_invalid_segments() {
         "[id]/[id]",
         "[accountId]/[account_id]",
         "(group",
+        // Windows rejects '?' before discovery can read the directory.
+        #[cfg(not(windows))]
         "name?",
         ".",
         "..",
@@ -324,24 +326,15 @@ fn accepts_windows_target() {
 }
 
 #[test]
-fn accepts_an_in_place_renderer_without_local_sources() {
-    // The Windows renderer is consumed from a sibling checkout by project
-    // reference (specs/windows-target.md), so its implementation pointer is
-    // recorded even when the checkout is absent on this machine. A missing
-    // checkout fails at the project reference, not at catalog registration.
-    let dir = app(r#"{"name":"Test","targets":["windows"]}"#);
-    pair(dir.path(), "index");
-    let package_root = dir.path().join("package");
-    fs::create_dir(&package_root).unwrap();
-    let catalog = json!({"$id":LOCAL,"catalogId":LOCAL,"protocolVersion":"1.0", "components":{
-        "Badge":{"type":"object", "properties":{"component":{"const":"Badge"}}}
-    }});
-    let package = json!({"root":package_root,"catalog":catalog,"components":{"Badge":{"implementations":{"windows":"../../../sibling/Badge.cs"}}}});
+fn requires_windows_package_sources_even_with_an_external_renderer() {
+    // The renderer project reference never substitutes for a package implementation.
+    let (dir, mut package) = control_app();
+    package["components"]["Badge"]["implementations"]["windows"] = json!("Badge.cs");
     let mut project = discover(dir.path()).unwrap();
-    register_catalogs(&mut project, &[package]).unwrap();
-    // The pointer is recorded relative to the package root, not the app root.
-    let recorded = &project.controls[0].components["Badge"].implementations["windows"];
-    assert_eq!(*recorded, package_root.join("../../../sibling/Badge.cs"));
+    let error = register_catalogs(&mut project, &[package]).unwrap_err();
+    for expected in [LOCAL, "Badge", "windows", "Badge.cs"] {
+        assert!(error.contains(expected), "{error}");
+    }
 }
 
 #[test]
@@ -377,6 +370,38 @@ fn rejects_invalid_manifests() {
             r#"{"name":"Test","targets":["web"],"links":{"origin":"https://example.com/a/.."}}"#,
             "HTTPS origin",
         ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"hosts":["https://api.weather.gov"]}}"#,
+            "bare host names",
+        ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"hosts":["api.weather.gov:443"]}}"#,
+            "bare host names",
+        ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"hosts":["*.weather.gov"]}}"#,
+            "bare host names",
+        ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"hosts":["user@api.weather.gov"]}}"#,
+            "bare host names",
+        ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"hosts":[""]}}"#,
+            "bare host names",
+        ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"hosts":["api.weather.gov"],"allowAnyHttps":true}}"#,
+            "mutually exclusive",
+        ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"allowAnyHttps":true,"runtimeDisclosure":true}}"#,
+            "redundant",
+        ),
+        (
+            r#"{"name":"Test","targets":["web"],"media":{"extra":1}}"#,
+            "unknown field",
+        ),
     ] {
         let dir = app(manifest);
         pair(dir.path(), "[id]");
@@ -386,4 +411,33 @@ fn rejects_invalid_manifests() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn parses_the_manifest_media_policy() {
+    // No media block keeps the fail-closed defaults: no hosts, no any-HTTPS,
+    // no disclosure.
+    let dir = app(WEB);
+    pair(dir.path(), "index");
+    let project = discover(dir.path()).unwrap();
+    assert!(project.media_hosts.is_empty());
+    assert!(!project.media_allow_any_https);
+    assert!(!project.media_runtime_disclosure);
+
+    let dir = app(
+        r#"{"name":"Test","targets":["web"],"media":{"hosts":["api.weather.gov"],"runtimeDisclosure":true}}"#,
+    );
+    pair(dir.path(), "index");
+    let project = discover(dir.path()).unwrap();
+    assert_eq!(project.media_hosts, ["api.weather.gov"]);
+    assert!(!project.media_allow_any_https);
+    assert!(project.media_runtime_disclosure);
+
+    // Any-HTTPS alone is the renderer's AnyPublicHttps opt-in.
+    let dir = app(r#"{"name":"Test","targets":["web"],"media":{"allowAnyHttps":true}}"#);
+    pair(dir.path(), "index");
+    let project = discover(dir.path()).unwrap();
+    assert!(project.media_hosts.is_empty());
+    assert!(project.media_allow_any_https);
+    assert!(!project.media_runtime_disclosure);
 }

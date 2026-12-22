@@ -39,6 +39,12 @@ pub struct Project {
     pub link_origin: Option<String>,
     /// Explicit control packages in Rust export order.
     pub controls: Vec<ControlPackage>,
+    /// Exact remote media hosts from the manifest, in declaration order.
+    pub media_hosts: Vec<String>,
+    /// Whether the manifest allows every HTTPS media host.
+    pub media_allow_any_https: bool,
+    /// Whether the app discloses media hosts to the host at runtime.
+    pub media_runtime_disclosure: bool,
     /// Optional shell theme tokens.
     pub theme: Option<Theme>,
     pub(super) schemas: Option<Schemas>,
@@ -98,6 +104,24 @@ struct Manifest {
     macos: Option<Macos>,
     links: Option<Links>,
     theme: Option<Theme>,
+    media: Option<Media>,
+}
+
+/// The remote media policy. Every field is optional; the block's absence is
+/// fail-closed: no hosts, no any-HTTPS, no disclosure. See
+/// specs/windows-media-hosts.md.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Media {
+    /// Exact host names, as bare names or IP addresses.
+    #[serde(default)]
+    hosts: Vec<String>,
+    /// Allow every HTTPS host, mirroring the renderer's AnyPublicHttps policy.
+    #[serde(default)]
+    allow_any_https: bool,
+    /// Disclose media hosts to the host at runtime.
+    #[serde(default)]
+    runtime_disclosure: bool,
 }
 
 #[derive(Deserialize)]
@@ -221,6 +245,19 @@ pub fn discover(root: &Path) -> Result<Project, String> {
         macos_bundle_id: manifest.macos.map(|item| item.bundle_id),
         link_origin: manifest.links.map(|item| item.origin),
         controls: Vec::new(),
+        media_hosts: manifest
+            .media
+            .as_ref()
+            .map(|media| media.hosts.clone())
+            .unwrap_or_default(),
+        media_allow_any_https: manifest
+            .media
+            .as_ref()
+            .is_some_and(|media| media.allow_any_https),
+        media_runtime_disclosure: manifest
+            .media
+            .as_ref()
+            .is_some_and(|media| media.runtime_disclosure),
         theme: manifest.theme,
         schemas: None,
     })
@@ -285,6 +322,26 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     {
         return Err("drawer labels must not be empty".into());
     }
+    if let Some(media) = &manifest.media {
+        // The renderer's resolver throws when a policy mixes exact hosts with
+        // AnyPublicHttps; fail the build instead. Disclosure under any-HTTPS
+        // can only add hosts to a policy that already allows everything.
+        if media.allow_any_https && !media.hosts.is_empty() {
+            return Err(
+                "media.hosts and media.allowAnyHttps are mutually exclusive; \
+                 choose exact hosts or any HTTPS host"
+                    .into(),
+            );
+        }
+        if media.allow_any_https && media.runtime_disclosure {
+            return Err(
+                "media.runtimeDisclosure is redundant with media.allowAnyHttps".into(),
+            );
+        }
+        for host in &media.hosts {
+            validate_media_host(host)?;
+        }
+    }
     if let Some(links) = &manifest.links {
         let invalid =
             "links.origin must be an HTTPS origin without a path, query, fragment, or credentials";
@@ -302,6 +359,31 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
         {
             return Err(invalid.into());
         }
+    }
+    Ok(())
+}
+
+/// One manifest media host must be a bare host name or IP address, exactly
+/// what the renderer's resolver accepts at construction: no scheme, port,
+/// path, userinfo or wildcard. A bad entry fails the build instead of
+/// throwing when the host starts. IPv6 literals are not expressible here;
+/// media hosts are names in practice.
+fn validate_media_host(host: &str) -> Result<(), String> {
+    let invalid = "media.hosts entries must be bare host names or IP addresses";
+    if host.is_empty()
+        || host.trim() != host
+        || host.contains([':', '/', '\\', '?', '#', '@', '*', '[', ']', '%', ' ', '"'])
+    {
+        return Err(invalid.into());
+    }
+    // The URL parser accepts a domain or IPv4 literal as a bare host and
+    // normalizes case, so a round-trip match proves the entry is one host.
+    let url = Url::parse(&format!("https://{host}")).map_err(|_| invalid.to_owned())?;
+    if !url
+        .host_str()
+        .is_some_and(|parsed| parsed.eq_ignore_ascii_case(host))
+    {
+        return Err(invalid.into());
     }
     Ok(())
 }

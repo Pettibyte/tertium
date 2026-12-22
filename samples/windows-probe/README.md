@@ -1,30 +1,10 @@
 # Windows renderer probe
 
-`WindowsProbe` sends the shared wire fixtures in `tests/session/fixtures/` to
-the pinned A2UI WinUI 3 renderer. It does not use the Rust session and it does
-not ship in generated apps. It is the first milestone of the
-[Windows target plan](../../specs/windows-target.md): if the renderer
-misbehaves on Windows, that is a renderer decision, not a host problem.
-
-The probe mirrors `samples/macos-probe` but has no headless mode: WinUI needs
-an interactive desktop session. A locked or absent desktop is an infrastructure
-error, not a skip.
+The probe runs shared fixtures in a real WinUI window on an interactive Windows x64 desktop. It simulates session responses. The separate app in `session` runs the Rust session. See the [Windows target plan](../../specs/windows-target-v2.md).
 
 ## Expected layout
 
-The build couples to a sibling OpenClaw checkout:
-
-```text
-workspaces/
-  tertium-ui/            this checkout, branch winui3
-  openclaw-windows-node/ renderer checkout, branch a2ui-1.0
-```
-
-The project reference points at
-`../../../openclaw-windows-node/src/OpenClaw.Tray.WinUI/A2UI/A2UI.WinUI.csproj`.
-A missing or moved checkout fails the build with a clear MSBuild error. Record
-the renderer checkout commit in
-[specs/windows-status.md](../../specs/windows-status.md).
+Use the [tested revisions](../../specs/windows-status.md#v2-host-owned-catalogs) of `a2ui-winui` and `json-everything` beside `tertium-ui`. For a different schema library location, set `JsonEverythingRoot` to its absolute path before building. The probe references the renderer project directly.
 
 ## Run the probe
 
@@ -53,11 +33,12 @@ behavior is a manual check; record it as open if not exercised.
 
 ## Run the Tertium scenario
 
-Phase 4 verification mounts a second surface that uses the Tertium catalog
-controls (`VisibilityContainer`, `DataGrid`, `Sheet`) through the production
-registration seam. Set the scenario before launching:
+Build the session with the current compiler first. Rebuild the probe after any change to a package. The probe compiles the same generated registry and C# sources as the session host. From `samples/windows-probe`, run:
 
 ```powershell
+Push-Location session
+try { ttm build windows } finally { Pop-Location }
+dotnet build -c Release
 $env:WINDOWS_PROBE_SCENARIO = "tertium"
 dotnet run -c Release --no-build
 ```

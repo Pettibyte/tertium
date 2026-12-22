@@ -102,6 +102,9 @@ pub struct Batch {
     /// Relabel the existing drawer without remounting the current surface.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drawer_labels: Option<crate::DrawerLabels>,
+    /// Media hosts disclosed for runtime authorization on allowlisting hosts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_hosts: Option<Vec<String>>,
     /// Structured A2UI messages in renderer order.
     pub messages: Vec<Value>,
     /// Host work to start after rendering.
@@ -391,6 +394,7 @@ impl TertiumAppSession {
             language_tag: None,
             theme_mode: None,
             drawer_labels: None,
+            media_hosts: None,
             messages: Vec::new(),
             requests: Vec::new(),
         };
@@ -490,6 +494,10 @@ impl TertiumAppSession {
         }
         batch.language_tag = self.page.context.language();
         (batch.theme_mode, batch.drawer_labels) = self.page.context.presentation();
+        // Disclosure ships in the batch that follows the fetch that learned it,
+        // ahead of any images rendered from later batches. The old page's
+        // mailbox still lives here, so tasks polled this turn are captured.
+        batch.media_hosts = self.page.context.media_host_disclosures();
         if let Some(entry) = entry {
             self.mount(entry, &mut batch)?;
         } else {

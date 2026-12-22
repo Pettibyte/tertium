@@ -160,7 +160,7 @@ pub fn package(root: &str, id: &str, definitions: impl IntoIterator<Item = Defin
             "$id": id, "catalogId": id, "protocolVersion": "1.0",
             "components": schemas,
             "$defs": {
-                "anyComponent": {"oneOf": alternatives},
+                "anyComponent": {"oneOf": alternatives, "discriminator": {"propertyName":"component"}},
                 "anyFunction": {"not": {}},
                 "NamedAction": {
                     "type": "object",

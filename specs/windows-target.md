@@ -1,6 +1,6 @@
 # Windows target plan
 
-**Status:** In progress on branch `winui3`. One machine, one target. The Windows work consumes the existing WinUI 3 A2UI renderer from the OpenClaw checkout as-is. It does not extract, vendor, or upgrade that renderer.
+Status: historical plan. [Windows target v2](windows-target-v2.md) supersedes the control integration and dependency instructions below. Never place Tertium code in the renderer checkout.
 
 **Environment:** All Windows work runs on the Windows host, which has `rustup` and the .NET SDK (rustc 1.100.1, .NET SDK 10.0.405 as of this writing). The devcontainer is not available for this work and no phase depends on it.
 
@@ -10,7 +10,7 @@ Add a Windows target: a WinUI 3 host app renders a Tertium app's A2UI 1.0 messag
 
 ## Non-goals
 
-- No new renderer code in the first pass. The OpenClaw renderer is consumed through a local project reference because there is no NuGet package.
+- No new renderer code in the first pass. The host uses a local project reference rather than the preview package.
 - No packaging, ARM64, Windows CI, or accessibility certification.
 - No conformance campaign beyond the shared fixtures and the Weather journey.
 
@@ -124,15 +124,7 @@ Exit criterion: the validation-form behavior matches the fixture on Windows, apa
 
 ## Phase 4 — Tertium control extensions `[host]`
 
-Goal: the Tertium control library works on Windows, so generated apps using it do not silently lose controls. The renderer documents internal extension seams: a control is a `ComponentFactory` with validation, ordered child references, and per-occurrence view creation, tested through the renderer's card harness before production registration.
-
-- [x] Inventory the extension surface: `VisibilityContainer`, `DataGrid`, and `Sheet` from `crates/tertium-controls` (FlexBox stays planned and out of scope). For each, decide whether a WinUI adapter is needed or an existing Basic control covers the behavior. Outcome: all three are Tertium-catalog components with no Basic equivalent, so each needs its own WinUI adapter.
-- [x] Implement the WinUI adapters at the renderer's reserved paths (`Rendering/Renderers/Name.cs` with its test pair), one control at a time, each passing its own card test before the next starts. `VisibilityContainer` hides its child without changing the surface or clearing data, exactly as the [web control](../hosts/web/src/react/visibility.tsx) does; `DataGrid` keeps stable row IDs and the same `row_id` action payload; `Sheet` maps the side-sheet behavior to a WinUI flyout or overlay with focus return.
-- [x] Keep the adapters inside the renderer checkout on the same branch discipline as the rest of the coupling: record every renderer-side change and commit in `specs/windows-status.md`, because the extraction work must absorb them later.
-- [x] Add the `windows` entry to `crates/tertium-compiler/support/renderers.json` with the renderer version and the catalogs it verifies (Basic Catalog plus the Tertium control catalog), `verified` only once the card tests and the screens below pass.
-- [x] Verify through a real window: visibility toggling moves focus like the web control, grid row actions resolve distinct payloads, sheet opens and returns focus.
-
-Exit criterion: every Tertium control used by the Weather sample renders and acts correctly on Windows, and the manifest entry is published.
+The original instructions placed adapters inside OpenClaw in error. [Windows target v2](windows-target-v2.md) replaces this phase. The renderer supplies Basic. The generated Windows host registers the package-owned builders for VisibilityContainer, DataGrid, and Sheet through the public API. FlexBox remains out of scope.
 
 ## Phase 5 — Weather sample on Windows `[host]` (final)
 
@@ -150,7 +142,7 @@ Exit criterion: the Weather sample runs on Windows with routing, storage, locali
 ## Risks
 
 - **Preview protocol.** The renderer's v1.0 support is a labeled preview. Behavior can change under the project reference; the recorded commit is the baseline.
-- **External coupling.** The build depends on a sibling checkout at a sibling path. A missing or moved checkout must fail with a clear MSBuild error; the probe README states the expected layout. Phase 4 changes inside the renderer checkout must be recorded so extraction can absorb them.
+- **External coupling.** The build depends on a sibling checkout at a sibling path. A missing or moved checkout must fail with a clear MSBuild error; the probe README states the expected layout. The renderer and its schema dependency are read-only inputs.
 - **Hand-wired session app.** Phase 3's app is not compiler-generated output and can drift from what `ttm` would produce. The generator lands in Phase 5, not before.
 - **Batch shape.** The session codec's batch must map cleanly onto the renderer's one-JSON-object-per-line `Push`. If it does not, the host converts, but the conversion is host code the other targets do not need; flag it in the status doc rather than hiding it.
 - **Interactive desktop only.** Every verification needs a signed-in desktop session. A locked or absent desktop is an infrastructure error, not a skip.

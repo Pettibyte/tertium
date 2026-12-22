@@ -19,7 +19,8 @@
                         AutomationProperties.Name="Navigation" />
             <!-- The router mounts each surface root here, keyed by surface ID. -->
             <StackPanel x:Name="Surfaces" />
-            <!-- Session diagnostics for evidence capture. -->
+            <!-- Failure diagnostics only: the overlay stays empty while the
+                 session is healthy, so no debug text renders in normal use. -->
             <TextBlock x:Name="Log" AutomationProperties.AutomationId="host-log"
                        TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
         </StackPanel>

@@ -7,9 +7,12 @@
 // requests; attach each mounted page from the queue.
 using System.Text.Json.Nodes;
 using A2UI.WinUI.Hosting;
+using A2UI.WinUI.Rendering;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace WindowsHost;
 
@@ -17,11 +20,16 @@ namespace WindowsHost;
 public sealed partial class MainWindow : Window
 {
     private readonly A2UIRouter router;
+
+    // Caller-owned media resolver: the manifest's media policy authorizes remote
+    // media, and runtime disclosure (when enabled) adds hosts before images load.
+    // The router never disposes it; the window does, after the router.
+    private readonly MediaResolver media;
     private readonly NativeSession session;
     private readonly Dictionary<string, FrameworkElement> roots = new(StringComparer.Ordinal);
 
     // Page identity the session discloses on mount; actions and results must carry it.
-    private uint pageInstanceId;
+    private volatile uint pageInstanceId;
 
     // In-flight host requests, keyed by request ID. Entry identity drops a late
     // completion after a page replacement, the way the Web host does.
@@ -42,7 +50,7 @@ public sealed partial class MainWindow : Window
     private string? languageTag;
 
     // Set once the window closes; late completions resolve to nothing.
-    private bool closed;
+    private volatile bool closed;
 
     // The event kind most recently dispatched; rejections name their cause.
     private string lastEvent = "none";
@@ -55,19 +63,24 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
 
-        // Diagnostics may run off the UI thread; never throw from this callback.
-        router = A2UIRouter.Create(DispatcherQueue,
+        // The manifest's media policy decides which remote hosts may load media;
+        // without a media block the allowlist is empty and every remote URL is
+        // blocked. Diagnostics may run off the UI thread; never throw.
+        media = new MediaResolver(
+            GeneratedMedia.AnyHttps
+                ? MediaPolicy.AnyPublicHttps
+                : new MediaPolicy { AllowedHosts = GeneratedMedia.Hosts },
+            (level, message) => System.Diagnostics.Debug.WriteLine($"[{level}] {message}"));
+        router = A2UIRouter.CreateWithResolver(DispatcherQueue, media,
             diagnostic: (level, message) => System.Diagnostics.Debug.WriteLine($"[{level}] {message}"));
 
         router.EnableVersionOne(new VersionOneHost
         {
-            Peer = new ForwardingPeer(OnEnvelope),
-            // First-pass disclosure policy: action-event envelopes only.
-            AllowDisclosure = (message, metadata) =>
-                metadata is null &&
-                message.Count == 2 &&
-                message["version"]?.GetValue<string>() == "1.0" &&
-                message["action"] is JsonObject,
+            // An explicit list replaces Basic. Register both before the first surface.
+            Catalogs = [BasicCatalog.V1, .. GeneratedControls.Load()],
+            AgentRouting = AgentRoutingMode.ExplicitOnly,
+            Peer = new ForwardingPeer(DispatcherQueue, () => closed ? 0 : pageInstanceId, DispatchAndApply),
+            AllowDisclosure = ForwardingPeer.AllowAction,
         });
 
         router.VersionOneCreated += view =>
@@ -83,15 +96,16 @@ public sealed partial class MainWindow : Window
         session = new NativeSession(DispatcherQueue, OnWake);
         Closed += (_, _) =>
         {
-            // Window teardown releases Rust state on the owner thread.
+            // Window teardown releases Rust state on the owner thread. The
+            // caller-owned resolver outlives the router and is disposed after it.
             closed = true;
             session.Close();
             router.Dispose();
+            media.Dispose();
         };
 
         // The startup batch mounts the first page; later batches push messages.
         DispatchAndApply(new JsonObject { ["kind"] = "startup", ["path"] = "/", ["foreground"] = true });
-        Log.Text = $"Session {session.Id} started.";
     }
 
     /// <summary>Dispatch one event on the owner thread and apply the batch.</summary>
@@ -107,29 +121,6 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void OnWake(ulong registration) =>
         DispatchAndApply(new JsonObject { ["kind"] = "wake" });
-
-    /// <summary>
-    /// The peer may deliver on any thread; marshal to the UI thread, then turn
-    /// the disclosed action envelope into a session action event.
-    /// </summary>
-    private void OnEnvelope(JsonObject envelope)
-    {
-        // A rejected enqueue counts as a dropped dispatch; the host stays honest.
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (closed) return;
-            var action = envelope["action"]!.AsObject();
-            DispatchAndApply(new JsonObject
-            {
-                ["kind"] = "action",
-                ["pageInstanceId"] = pageInstanceId,
-                ["name"] = action["name"]!.DeepClone(),
-                ["surfaceId"] = action["surfaceId"]!.DeepClone(),
-                ["sourceComponentId"] = action["sourceComponentId"]!.DeepClone(),
-                ["context"] = action["context"]?.DeepClone(),
-            });
-        });
-    }
 
     /// <summary>
     /// Apply one batch: track the page instance, apply presentation, push the
@@ -160,9 +151,19 @@ public sealed partial class MainWindow : Window
             // The renderer's culture is fixed at creation, so the session's
             // data-model labels carry the translation; record the disclosure.
             languageTag = tag.GetValue<string>();
-            Log.Text = $"language {languageTag}";
         }
         if (batch["drawerLabels"] is JsonObject labels) UpdateDrawer(labels);
+        // Runtime disclosure lands ahead of the images it authorizes. The
+        // session only supplies hosts the app's own code learned from its
+        // network fetches, and only apps whose manifest opts into disclosure
+        // send them at all.
+        if (GeneratedMedia.RuntimeDisclosure && batch["mediaHosts"] is JsonArray disclosed)
+        {
+            foreach (var host in disclosed.OfType<JsonValue>())
+            {
+                media.AllowHost(host.GetValue<string>());
+            }
+        }
         // The page replacement may require detaching the superseded surface
         // before the new one mounts; the renderer applies lines in order.
         var lines = new List<string>();
@@ -228,16 +229,43 @@ public sealed partial class MainWindow : Window
     /// <summary>Map the session appearance override onto the window theme.</summary>
     private void ApplyTheme(string mode)
     {
-        // The override applies to the whole window, as on Web and Apple.
-        // ElementTheme.Default follows the platform — the session's System mode.
-        Root.RequestedTheme = mode switch
+        // The override applies to the whole window, as on Web and Apple, but
+        // never at application scope: this WinUI build faults in CoreMessaging
+        // when Application.RequestedTheme changes after the theme dictionaries
+        // merge, at launch or mid-session. The subtree and an opaque client
+        // paint therefore carry the choice. System mode overrides nothing:
+        // the platform default already follows the platform.
+        bool? light = mode switch
         {
-            "light" => ElementTheme.Light,
-            "dark" => ElementTheme.Dark,
-            _ => ElementTheme.Default,
+            "light" => true,
+            "dark" => false,
+            _ => null,
         };
+        // Theme the subtree and paint the client area directly, because the
+        // window paints its client area from the application theme, which must
+        // not change mid-session. Renderer views capture theme brushes at
+        // creation, so mounted cards keep their colors until the next launch;
+        // see specs/Themes.md.
+        Root.RequestedTheme = light switch
+        {
+            true => ElementTheme.Light,
+            false => ElementTheme.Dark,
+            // System follows the platform, which the Default scope resolves.
+            null => ElementTheme.Default,
+        };
+        // The window paints its client area from the application theme and has
+        // no Background of its own, so the scroll view — which covers the whole
+        // client area — carries the opaque paint. Mirror the theme dictionary
+        // page colors: light pages are white and dark pages black. System mode
+        // clears the mirror so the window paint shows: it is the platform theme,
+        // the same one the Default subtree above resolves.
+        Root.Background = light is bool mountedLight
+            ? new SolidColorBrush(
+                mountedLight ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black)
+            : null;
     }
 
+    /// <summary>True when the platform prefers light apps; system mode resolves against it.</summary>
     /// <summary>
     /// Validate one request and start it on a worker thread. Startup requests
     /// carry page zero; every other request must carry the mounted page.
@@ -285,7 +313,6 @@ public sealed partial class MainWindow : Window
         if (closed) return;
         if (!pending.TryGetValue(requestId, out var current) || !ReferenceEquals(current, entry)) return;
         pending.Remove(requestId);
-        Log.Text = $"host request {entry.WireKind} #{requestId} → {outcome["kind"]?.GetValue<string>()}";
         DispatchAndApply(new JsonObject
         {
             ["kind"] = "result",
@@ -350,20 +377,36 @@ public sealed partial class MainWindow : Window
             ["mode"] = "push",
         });
     }
+}
 
-    /// <summary>Permissive local peer: forwards disclosed envelopes to the window.</summary>
-    private sealed class ForwardingPeer : IVersionOnePeer
+/// <summary>Queue disclosed actions for the page that originated them. Page zero means no active session page.</summary>
+internal sealed class ForwardingPeer(DispatcherQueue queue, Func<uint> currentPage, Action<JsonObject> dispatch) : IVersionOnePeer
+{
+    /// <summary>Allow only action envelopes without separate metadata or model disclosure.</summary>
+    internal static bool AllowAction(JsonObject message, JsonObject? metadata) =>
+        metadata is null && message.Count == 2 &&
+        message["version"]?.GetValue<string>() == "1.0" && message["action"] is JsonObject;
+
+    /// <summary>True means queued, not processed by the Rust session.</summary>
+    public bool TrySend(JsonObject envelope, JsonObject? metadata)
     {
-        private readonly Action<JsonObject> onEnvelope;
-
-        /// <summary>Hand every disclosed envelope to the window for dispatch.</summary>
-        public ForwardingPeer(Action<JsonObject> onEnvelope) => this.onEnvelope = onEnvelope;
-
-        /// <summary>Delivery is queued, not executed; never block the renderer.</summary>
-        public bool TrySend(JsonObject envelope, JsonObject? metadata)
+        // A peer call can arrive off-thread. Capture the page before crossing the queue.
+        uint page = currentPage();
+        if (page == 0) return false;
+        return queue.TryEnqueue(() =>
         {
-            onEnvelope(envelope);
-            return true;
-        }
+            // Navigation may reuse a surface ID. Only the page instance identifies this mount.
+            if (page != currentPage()) return;
+            var action = envelope["action"]!.AsObject();
+            dispatch(new JsonObject
+            {
+                ["kind"] = "action",
+                ["pageInstanceId"] = page,
+                ["name"] = action["name"]!.DeepClone(),
+                ["surfaceId"] = action["surfaceId"]!.DeepClone(),
+                ["sourceComponentId"] = action["sourceComponentId"]!.DeepClone(),
+                ["context"] = action["context"]?.DeepClone(),
+            });
+        });
     }
 }

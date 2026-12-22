@@ -95,6 +95,72 @@ fn shared_form_wire_contract() {
 }
 
 #[test]
+fn windows_peer_actions_reach_only_the_mounted_handlers() {
+    // The windowless Windows queue test checks its actual output against this same wire fixture.
+    let events: Vec<Value> =
+        serde_json::from_str(include_str!("../../../tests/session/windows-actions.json")).unwrap();
+    let received = Rc::new(RefCell::new(Vec::new()));
+    let actions = received.clone();
+    let mut s = open(route("/", move |s| {
+        for (name, source) in [("inspect", "grid"), ("dismiss", "sheet")] {
+            let actions = actions.clone();
+            s.register_async::<Value>(name, source, move |_, context| {
+                let actions = actions.clone();
+                Box::pin(async move { actions.borrow_mut().push((name, context)) })
+            })?;
+        }
+        Ok(())
+    }));
+    startup(&mut s, Some("/"));
+    attach(&mut s, 1);
+    for (field, invalid, error) in [
+        ("pageInstanceId", json!(2), SessionError::WrongPage),
+        ("surfaceId", json!("other"), SessionError::WrongSurface),
+        (
+            "sourceComponentId",
+            json!("sheet"),
+            SessionError::WrongSource,
+        ),
+        ("name", json!("other"), SessionError::UnknownAction),
+    ] {
+        let mut event = events[0].clone();
+        event[field] = invalid;
+        assert_eq!(s.dispatch_json(&event.to_string()), Err(error));
+    }
+    for event in events {
+        dispatch(&mut s, event);
+    }
+    assert_eq!(
+        received.borrow().as_slice(),
+        [
+            ("inspect", json!({"row_id":"alpha"})),
+            ("inspect", json!({"row_id":"beta"})),
+            ("dismiss", json!({})),
+        ]
+    );
+}
+
+#[test]
+fn disclosed_media_hosts_reach_the_batch_once() {
+    // The controller discloses hosts where its own fetches learn them; the
+    // session ships them in the batch that follows and never repeats them.
+    let mut s = open(route("/", |s| {
+        s.register_async::<Value>("reveal", "button", |ctx, _| {
+            Box::pin(async move { ctx.disclose_media_hosts(["api.weather.gov"]) })
+        })
+    }));
+    startup(&mut s, Some("/"));
+    attach(&mut s, 1);
+    let mut event = action(1);
+    event["name"] = json!("reveal");
+    let batch = dispatch(&mut s, event);
+    assert_eq!(batch["mediaHosts"], json!(["api.weather.gov"]));
+    // A batch without a new disclosure omits the field entirely.
+    let batch = dispatch(&mut s, json!({"kind":"wake"}));
+    assert!(batch.get("mediaHosts").is_none(), "{batch}");
+}
+
+#[test]
 fn malformed_events_do_not_invoke_handlers_or_consume_sequence() {
     // Even a valid payload must fail before decoding if the source is wrong.
     let mut s = open(route("/", |s| {

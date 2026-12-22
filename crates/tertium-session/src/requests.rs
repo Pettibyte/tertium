@@ -189,6 +189,27 @@ impl PageContext {
         }
     }
 
+    /// Disclose media hosts for runtime authorization on hosts that enforce an
+    /// allowlist. The controller discloses the hosts it learned from its own
+    /// fetches; the session never scans model text for URLs.
+    pub fn disclose_media_hosts(&self, hosts: impl IntoIterator<Item = impl AsRef<str>>) {
+        let mut mailbox = self.0.borrow_mut();
+        if mailbox.live {
+            mailbox
+                .media_hosts
+                .extend(hosts.into_iter().map(|host| host.as_ref().to_owned()));
+        }
+    }
+
+    /// Take the hosts disclosed since the previous batch; None when empty.
+    pub(super) fn media_host_disclosures(&self) -> Option<Vec<String>> {
+        let mut mailbox = self.0.borrow_mut();
+        if !mailbox.live || mailbox.media_hosts.is_empty() {
+            return None;
+        }
+        Some(std::mem::take(&mut mailbox.media_hosts))
+    }
+
     /// Drain shell changes before navigation invalidates the sending context.
     pub(super) fn presentation(&self) -> (Option<ThemeMode>, Option<DrawerLabels>) {
         let mut mailbox = self.0.borrow_mut();
@@ -309,6 +330,7 @@ struct Mailbox {
     language_tag: Option<String>,
     theme_mode: Option<ThemeMode>,
     drawer_labels: Option<DrawerLabels>,
+    media_hosts: Vec<String>,
     requests: Vec<Request>,
     intent: Option<Intent>,
     pending: BTreeMap<u32, Pending>,

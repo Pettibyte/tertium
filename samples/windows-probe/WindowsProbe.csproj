@@ -15,11 +15,23 @@
          so this project declares the same Windows App SDK pin the Sample uses. -->
     <WindowsAppSDKVersion>2.7.0</WindowsAppSDKVersion>
   </PropertyGroup>
+  <!-- Use the exact registry and control sources emitted by ttm build windows. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);session/**</DefaultItemExcludes>
+    <GeneratedHost>session/.tertium/hosts/windows</GeneratedHost>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(GeneratedHost)/GeneratedControls.cs')">
+    <Compile Include="$(GeneratedHost)/GeneratedControls.cs;$(GeneratedHost)/ControlSources/*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('$(GeneratedHost)/GeneratedControls.cs')">
+    <!-- Basic-only fallback for the first probe before the compiler is built. -->
+    <Compile Include="../../hosts/windows/Host/GeneratedControls.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" PrivateAssets="all" />
-    <!-- The sibling OpenClaw checkout supplies the renderer. A missing or moved
+    <!-- The sibling a2ui-winui checkout supplies the renderer. A missing or moved
          checkout fails the build with a clear MSBuild error. -->
-    <ProjectReference Include="../../../openclaw-windows-node/src/OpenClaw.Tray.WinUI/A2UI/A2UI.WinUI.csproj" />
+    <ProjectReference Include="../../../a2ui-winui/src/A2UI.WinUI.csproj" />
     <!-- The shared wire fixtures travel with the probe so the window renders
          exactly the messages the session targets will send. -->
     <Content Include="../../tests/session/fixtures/*.json" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

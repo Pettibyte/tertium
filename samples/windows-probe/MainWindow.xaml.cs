@@ -51,8 +51,13 @@ public sealed partial class MainWindow : Window
         router = A2UIRouter.Create(DispatcherQueue,
             diagnostic: (level, message) => System.Diagnostics.Debug.WriteLine($"[{level}] {message}"));
 
+        var testControls = string.Equals(Environment.GetEnvironmentVariable("WINDOWS_PROBE_SCENARIO"),
+            "tertium", StringComparison.OrdinalIgnoreCase);
+        Catalog[] packages = testControls ? WindowsHost.GeneratedControls.Load() : [];
         router.EnableVersionOne(new VersionOneHost
         {
+            Catalogs = [BasicCatalog.V1, .. packages],
+            AgentRouting = AgentRoutingMode.ExplicitOnly,
             Peer = new CapturingPeer(OnEnvelope),
             // First-pass disclosure policy: action-event envelopes only.
             // AllowModelSync stays off; the peer is local and in-process.
@@ -78,8 +83,13 @@ public sealed partial class MainWindow : Window
         // Scenario switch: WINDOWS_PROBE_SCENARIO=tertium runs the Phase 4 Tertium
         // catalog checks against tertium-surface.json, playing the session role
         // itself; the default keeps the validation-form fixture flow.
-        if (string.Equals(Environment.GetEnvironmentVariable("WINDOWS_PROBE_SCENARIO"), "tertium", StringComparison.OrdinalIgnoreCase))
+        if (testControls)
         {
+            if (packages.Length == 0)
+            {
+                ProbeResult.Text = "FAIL: Run ttm build windows in session, then rebuild the probe.";
+                return;
+            }
             tertium = new TertiumScenario(router, Content, ProbeResult, ProbeLog);
             tertium.Start();
         }

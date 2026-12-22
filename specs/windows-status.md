@@ -1,10 +1,29 @@
 # Windows status
 
-This document records test evidence for the Windows work in the [Windows target plan](windows-target.md). A local run does not establish signed-distribution support, ARM64, or accessibility behavior.
+## V2 host-owned catalogs
 
-## Decision record
+The [v2 plan](windows-target-v2.md) runs on Windows x64 with .NET SDK 10.0.405 and Windows App SDK 2.7.0. The source build uses two sibling checkouts:
 
-Windows is a target built on the existing WinUI 3 A2UI renderer from the OpenClaw checkout, consumed through a local project reference. There is no NuGet package, so the build couples to a sibling checkout. The full rationale and the phase plan live in [windows-target.md](windows-target.md). The earlier `WinUI-Renderer-Plan.md` proposal is stale and removed; it predates finding the OpenClaw renderer to build upon.
+- `openclaw-windows-node` at `d7750c31f6faa0784c9bf0716397213a931fb130`. Both the probe and generated host use a `ProjectReference` to `src/OpenClaw.Tray.WinUI/A2UI/A2UI.WinUI.csproj`.
+- `json-everything` at `13fe1f8f63cfc878650efa0c6951c5b74b438d93`. The renderer’s `JsonEverything.targets` restricts the source build to .NET 10. The consuming project needs a local `Directory.Build.rsp` for restore and build. Without it, restore fails with NETSDK1045 on .NET 11.
+
+Neither dependency needed source changes. OpenClaw retained its pre-existing untracked `nul` entry. Neither checkout had a tracked diff after the runs. The experimental build at `41d19a09` is obsolete.
+
+### Results and reproduction
+
+- From the repository root, `cargo test --no-fail-fast -p tertium-compiler -p tertium-controls -p tertium-windows-bridge -p tertium-session` passed 74 tests. Coverage includes catalog generation, missing sources, independent packages, action names, and Rust routing.
+- From `hosts/web`, `npm ci --ignore-scripts` and `npm test` passed the TypeScript build and six request tests. These are not browser control tests.
+- The [Basic probe](../samples/windows-probe/README.md) passed in a real window. UI Automation set the field to AB. The action matched the fixture, the status changed in place, and deletion unmounted the form. The development host with the Rust session rejected AB and accepted ABC.
+- From `hosts/windows/HostQueueTests`, `dotnet run -c Release` passed the dispatcher tests. The production peer rejects a stopped queue and drops actions for retired pages. The test shares `tests/session/windows-actions.json` with the Rust session tests.
+- After `cargo build -p tertium-compiler --bin ttm`, use the resulting executable for `ttm build windows` in `samples/windows-probe/session` and `samples/weather`. Both generated hosts built with zero warnings and errors. The [Tertium probe](../samples/windows-probe/README.md#run-the-tertium-scenario) used the generated registry. It passed focus evacuation, distinct row payloads (`r1`, `r2`), empty dismissal context, and focus return.
+- A temporary generated app combined Basic, Tertium, and an independent Badge catalog. Badge displayed Rust responses to Open and Pin for alpha and beta across row reversals. An initially hidden field retained its draft after hide and show. The controller vetoed the first dismissal and accepted the second. A disabled dismiss button stayed disabled. A controller-driven close did not echo a dismissal. This extra fixture was not added to the repository.
+- From the root, `powershell -NoProfile -STA -File samples/weather/verify-journey.ps1 -NoScreenshots` reported `JOURNEY=PASS`. The offline run covered adding and removing Denver, Seattle observations and forecasts, no coverage, navigation, Spanish labels, theme, and persistence across restarts. The script uses a new temporary store and stops only its own processes.
+
+Open: run Apple regression tests on macOS. Physical keyboard, caret, and screen-reader behavior remain manual checks. This run used UI Automation without new screenshots. It does not establish ARM64 or packaged distribution support.
+
+## Historical results before v2
+
+The remaining entries describe the original experiment. They are not current dependency instructions or evidence for the v2 revision.
 
 ## Test environment
 
